@@ -1,0 +1,207 @@
+import { motion } from 'motion/react';
+import { X, Users, TrendingUp, UserCircle2, AlertTriangle } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import WebApp from '@twa-dev/sdk';
+import { cn } from '../lib/utils';
+import { db, getUserDocId } from '../lib/firebase';
+
+interface TeamModalProps {
+  onClose: () => void;
+  onInvite?: () => void;
+  t: any;
+}
+
+interface TeamMember {
+  name: string;
+  date: string;
+  status: string;
+  rawLevel: string;
+}
+
+export function TeamModal({ onClose, onInvite, t }: TeamModalProps) {
+  const [directMembers, setDirectMembers] = useState<TeamMember[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchDirectReferrals() {
+      try {
+        const { collection, getDocs, query, where, limit } = await import('firebase/firestore');
+        const currentPhone = getUserDocId();
+        if (!currentPhone) {
+          if (isMounted) setIsLoading(false);
+          return;
+        }
+
+        const phoneWithZero = currentPhone.startsWith('0') ? currentPhone : '0' + currentPhone;
+        const phoneWithoutZero = currentPhone.startsWith('0') ? currentPhone.slice(1) : currentPhone;
+        const inviterKeys = [phoneWithZero, phoneWithoutZero];
+
+        const q1 = query(
+          collection(db, 'users'),
+          where('invitedBy', 'in', inviterKeys),
+          limit(1000)
+        );
+        const q1Snap = await getDocs(q1);
+        const members: TeamMember[] = [];
+        q1Snap.forEach((snap) => {
+          const data = snap.data();
+          const isGuest = snap.id.startsWith('guest_') || (data.phoneNumber || '').startsWith('guest_');
+          if (data.status === 'inactive' || isGuest) return;
+
+          let displayName = data.fullName || data.phoneNumber || snap.id || 'Member';
+          if (/^\d+$/.test(displayName) && displayName.length >= 8) {
+            displayName = displayName.slice(0, 4) + '***' + displayName.slice(-3);
+          }
+          const rawDate = data.createdAt ? String(data.createdAt).split('T')[0] : 'Active';
+          const lvl = String(data.currentLevel || 'INTERN').toUpperCase();
+          members.push({
+            name: displayName,
+            date: rawDate,
+            status: lvl === 'INTERN' ? 'Intern' : 'Regular User',
+            rawLevel: lvl,
+          });
+        });
+
+        if (isMounted) {
+          setDirectMembers(members);
+          setIsLoading(false);
+        }
+      } catch (err: any) {
+        if (isMounted) {
+          setIsLoading(false);
+          setErrorMsg(err?.message || String(err));
+        }
+      }
+    }
+
+    fetchDirectReferrals();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const totalInvited = directMembers.length;
+  const totalRegular = directMembers.filter((m) => m.rawLevel !== 'INTERN').length;
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+      />
+
+      <motion.div
+        initial={{ y: '100%' }}
+        animate={{ y: 0 }}
+        exit={{ y: '100%' }}
+        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+        className="relative bg-gray-50 w-full max-w-md rounded-t-[32px] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+      >
+        <div className="p-6 space-y-5 pt-8 flex-shrink-0 bg-white">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-black italic text-gray-900 tracking-tighter uppercase leading-none">
+                {t('income_team_size')}
+              </h2>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mt-1">
+                Direct referrals only · No task commissions
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 bg-gray-100 rounded-full text-gray-500 active:scale-90 transition-transform cursor-pointer"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-blue-50/70 p-3.5 rounded-2xl flex flex-col items-center justify-center text-center border border-blue-100">
+              <span className="text-2xl font-black italic leading-none text-blue-600 tabular-nums">{totalInvited}</span>
+              <span className="text-[9px] font-black uppercase text-gray-500 mt-1 tracking-wider">Direct Invited</span>
+            </div>
+            <div className="bg-emerald-50/70 p-3.5 rounded-2xl flex flex-col items-center justify-center text-center border border-emerald-100">
+              <span className="text-2xl font-black italic leading-none text-emerald-600 tabular-nums">{totalRegular}</span>
+              <span className="text-[9px] font-black uppercase text-gray-500 mt-1 tracking-wider">Active Regular</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onInvite?.();
+              try { WebApp.HapticFeedback.impactOccurred('medium'); } catch {}
+            }}
+            className="w-full bg-gradient-to-r from-blue-600 to-indigo-700 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-3 shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <TrendingUp size={18} />
+            {t('btn_invite')}
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 pb-10">
+          {isLoading ? (
+            <div className="py-20 text-center space-y-3">
+              <div className="w-8 h-8 border-4 border-blue-600/30 border-t-blue-600 rounded-full animate-spin mx-auto" />
+              <p className="text-[9px] font-black uppercase text-gray-400 tracking-widest">Loading direct referrals...</p>
+            </div>
+          ) : errorMsg ? (
+            <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-center space-y-3 shadow-sm my-4">
+              <div className="w-12 h-12 bg-rose-100 rounded-full flex items-center justify-center text-rose-600 mx-auto">
+                <AlertTriangle size={24} />
+              </div>
+              <h3 className="text-sm font-black text-rose-800 uppercase tracking-tight">Error Fetching Referrals</h3>
+              <p className="text-[10px] leading-relaxed text-rose-700 font-medium font-mono">{errorMsg}</p>
+            </div>
+          ) : directMembers.length > 0 ? (
+            directMembers.map((member, i) => (
+              <motion.div
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: i * 0.04 }}
+                key={i}
+                className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex items-center justify-between"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center text-blue-600">
+                    <UserCircle2 size={24} />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black text-gray-900 leading-none">{member.name}</h4>
+                    <p className="text-[9px] font-bold text-gray-400 mt-1">{member.date}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p
+                    className={cn(
+                      'text-[10px] font-black uppercase text-right leading-none',
+                      member.status === 'Intern' ? 'text-amber-500' : 'text-blue-500'
+                    )}
+                  >
+                    {member.status}
+                  </p>
+                  <p className="text-[8px] font-black uppercase text-gray-400 mt-1 tracking-tighter leading-none text-right">
+                    {member.rawLevel}
+                  </p>
+                </div>
+              </motion.div>
+            ))
+          ) : (
+            <div className="py-20 text-center space-y-4">
+              <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center text-gray-300 mx-auto">
+                <Users size={32} />
+              </div>
+              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">No direct referrals yet</p>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

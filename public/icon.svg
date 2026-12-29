@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Background: Clean modern royal blue -->
+  <rect width="512" height="512" rx="120" fill="#1b60ff" />
+  
+  <!-- Content: Clean bold sans-serif capital "EO" in white -->
+  <text 
+    x="50%" 
+    y="54%" 
+    font-family="system-ui, -apple-system, sans-serif" 
+    font-weight="900" 
+    font-style="italic" 
+    font-size="230" 
+    fill="#FFFFFF" 
+    dominant-baseline="middle" 
+    text-anchor="middle"
+    letter-spacing="-10"
+  >EO</text>
+</svg>

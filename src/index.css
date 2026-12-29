@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer utilities {
+  .animate-marquee {
+    display: inline-block;
+    padding-left: 100%;
+    animation: marquee 24s linear infinite;
+  }
+
+  @keyframes marquee {
+    0% { transform: translate(0, 0); }
+    100% { transform: translate(-100%, 0); }
+  }
+
+  .animate-spin-slow {
+    animation: spin 10s linear infinite;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  @keyframes rope-twist {
+    0% { background-position: 0 0, 0 0; }
+    100% { background-position: 0 0, 24px 0; }
+  }
+
+  .rope-strip {
+    --rope-a: #2563eb;
+    --rope-b: #93c5fd;
+    height: 8px;
+    width: 100%;
+    background-image:
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.08) 38%, rgba(15, 23, 42, 0) 55%, rgba(15, 23, 42, 0.28) 100%),
+      linear-gradient(-45deg, var(--rope-a) 25%, var(--rope-b) 25%, var(--rope-b) 50%, var(--rope-a) 50%, var(--rope-a) 75%, var(--rope-b) 75%, var(--rope-b) 100%);
+    background-size: 100% 100%, 24px 24px;
+    animation: rope-twist 1.1s linear infinite;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 1px rgba(15, 23, 42, 0.16);
+  }
+
+  .rope-strip-static {
+    animation: none;
+    --rope-a: #cbd5e1;
+    --rope-b: #e2e8f0;
+  }
+
+  .rope-amber { --rope-a: #b45309; --rope-b: #fcd34d; }
+  .rope-orange { --rope-a: #c2410c; --rope-b: #fdba74; }
+  .rope-blue { --rope-a: #1d4ed8; --rope-b: #93c5fd; }
+  .rope-emerald { --rope-a: #047857; --rope-b: #6ee7b7; }
+  .rope-rose { --rope-a: #be123c; --rope-b: #fda4af; }
+  .rope-sky { --rope-a: #0369a1; --rope-b: #7dd3fc; }
+  .rope-purple { --rope-a: #7e22ce; --rope-b: #d8b4fe; }
+  .rope-indigo { --rope-a: #4338ca; --rope-b: #a5b4fc; }
+  .rope-fuchsia { --rope-a: #a21caf; --rope-b: #f0abfc; }
+  .rope-pink { --rope-a: #be185d; --rope-b: #f9a8d4; }
+  .rope-gold { --rope-a: #92400e; --rope-b: #fde68a; }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+body {
+  @apply antialiased;
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  -webkit-tap-highlight-color: transparent;
+  font-size: 0.875rem;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  overscroll-behavior-y: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-spin-slow,
+  .animate-bounce,
+  .animate-ping,
+  .animate-pulse,
+  .rope-strip {
+    animation: none !important;
+  }
+}
+
+/* Telegram Theme Overrides forced to static brand-consistent colors */
+:root {
+  --tg-theme-bg-color: #f9fafb !important;
+  --tg-theme-secondary-bg-color: #f1f5f9 !important;
+  --tg-theme-text-color: #111827 !important;
+  --tg-theme-hint-color: #94a3b8 !important;
+  --tg-theme-link-color: #2563eb !important;
+  --tg-theme-button-color: #2563eb !important;
+  --tg-theme-button-text-color: #ffffff !important;
+  --tg-theme-header-bg-color: #ffffff !important;
+}
+
+.tg-bg { background-color: #f9fafb !important; }
+.tg-secondary-bg { background-color: #f1f5f9 !important; }
+.tg-text { color: #111827 !important; }
+.tg-hint { color: #94a3b8 !important; }
+.tg-link { color: #2563eb !important; }
+.tg-button { background-color: #2563eb !important; color: #ffffff !important; }
+.tg-header { background-color: #ffffff !important; }
+
+/* Ensure transitions between pages feel native */
+.page-transition-enter { opacity: 0; transform: translateX(10px); }
+.page-transition-enter-active { opacity: 1; transform: translateX(0); transition: all 200ms ease-out; }
+.page-transition-exit { opacity: 0; transform: translateX(-10px); transition: all 200ms ease-in; }
+
+/* Custom scrollbar for a cleaner look */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #e2e8f0;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #cbd5e1;
+}
