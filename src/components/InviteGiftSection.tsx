@@ -802,7 +802,7 @@ export function InviteGiftSection({
                 <h3 className="text-base font-bold text-slate-900">Open {APP_NAME} App Required</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   {gateCheck.os === 'android'
-                    ? `For offline cryptographic verification and anti-abuse protection, please download and open ${APK_FILE_NAME} instead of a mobile browser tab.`
+                    ? `For secure verification and account protection, please download and open ${APK_FILE_NAME} instead of a mobile browser tab.`
                     : `On iOS, tap Share → "Add to Home Screen" and open ${APP_NAME} from your home screen to use invitations & gift codes.`}
                 </p>
               </div>

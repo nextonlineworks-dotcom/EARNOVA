@@ -37,12 +37,12 @@ export const JOBS: Job[] = [
   { id: '2', level: JobLevel.JOB2, deposit: 2500, dailyTasks: 10, eachOrder: 33, color: 'text-blue-900', bgColor: 'bg-blue-50' },
   { id: '3', level: JobLevel.JOB3, deposit: 5000, dailyTasks: 15, eachOrder: 69, color: 'text-emerald-900', bgColor: 'bg-emerald-50' },
   { id: '4', level: JobLevel.JOB4, deposit: 10000, dailyTasks: 30, eachOrder: 70, color: 'text-rose-900', bgColor: 'bg-rose-50' },
-  { id: '5', level: JobLevel.JOB5, deposit: 60000, dailyTasks: 50, eachOrder: 87, color: 'text-sky-900', bgColor: 'bg-sky-50' },
-  { id: '6', level: JobLevel.JOB6, deposit: 120000, dailyTasks: 80, eachOrder: 93, color: 'text-purple-900', bgColor: 'bg-purple-50' },
-  { id: '7', level: JobLevel.JOB7, deposit: 200000, dailyTasks: 130, eachOrder: 103, color: 'text-indigo-900', bgColor: 'bg-indigo-50' },
-  { id: '8', level: JobLevel.JOB8, deposit: 350000, dailyTasks: 200, eachOrder: 160, color: 'text-fuchsia-900', bgColor: 'bg-fuchsia-50' },
-  { id: '9', level: JobLevel.JOB9, deposit: 800000, dailyTasks: 350, eachOrder: 192, color: 'text-pink-900', bgColor: 'bg-pink-50' },
-  { id: '10', level: JobLevel.JOB10, deposit: 1600000, dailyTasks: 600, eachOrder: 240, color: 'text-amber-900', bgColor: 'bg-amber-100' },
+  { id: '5', level: JobLevel.JOB5, deposit: 17500, dailyTasks: 50, eachOrder: 87, color: 'text-sky-900', bgColor: 'bg-sky-50' },
+  { id: '6', level: JobLevel.JOB6, deposit: 35000, dailyTasks: 80, eachOrder: 93, color: 'text-purple-900', bgColor: 'bg-purple-50' },
+  { id: '7', level: JobLevel.JOB7, deposit: 90000, dailyTasks: 130, eachOrder: 103, color: 'text-indigo-900', bgColor: 'bg-indigo-50' },
+  { id: '8', level: JobLevel.JOB8, deposit: 150000, dailyTasks: 200, eachOrder: 160, color: 'text-fuchsia-900', bgColor: 'bg-fuchsia-50' },
+  { id: '9', level: JobLevel.JOB9, deposit: 500000, dailyTasks: 350, eachOrder: 192, color: 'text-pink-900', bgColor: 'bg-pink-50' },
+  { id: '10', level: JobLevel.JOB10, deposit: 1000000, dailyTasks: 600, eachOrder: 240, color: 'text-amber-900', bgColor: 'bg-amber-100' },
 ];
 
 export interface PositionRule {
@@ -74,12 +74,12 @@ export const UP_LEVEL_RULES: CommissionRule[] = [
   { level: 'JOB2', ratio: '10%', level1: 250, level2: 0, level3: 0 },
   { level: 'JOB3', ratio: '10%', level1: 500, level2: 0, level3: 0 },
   { level: 'JOB4', ratio: '10%', level1: 1000, level2: 0, level3: 0 },
-  { level: 'JOB5', ratio: '10%', level1: 6000, level2: 0, level3: 0 },
-  { level: 'JOB6', ratio: '10%', level1: 12000, level2: 0, level3: 0 },
-  { level: 'JOB7', ratio: '10%', level1: 20000, level2: 0, level3: 0 },
-  { level: 'JOB8', ratio: '10%', level1: 35000, level2: 0, level3: 0 },
-  { level: 'JOB9', ratio: '10%', level1: 80000, level2: 0, level3: 0 },
-  { level: 'JOB10', ratio: '10%', level1: 160000, level2: 0, level3: 0 },
+  { level: 'JOB5', ratio: '10%', level1: 1750, level2: 0, level3: 0 },
+  { level: 'JOB6', ratio: '10%', level1: 3500, level2: 0, level3: 0 },
+  { level: 'JOB7', ratio: '10%', level1: 9000, level2: 0, level3: 0 },
+  { level: 'JOB8', ratio: '10%', level1: 15000, level2: 0, level3: 0 },
+  { level: 'JOB9', ratio: '10%', level1: 50000, level2: 0, level3: 0 },
+  { level: 'JOB10', ratio: '10%', level1: 100000, level2: 0, level3: 0 },
 ];
 
 export const TASK_RULES: CommissionRule[] = [

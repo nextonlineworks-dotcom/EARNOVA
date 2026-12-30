@@ -496,10 +496,10 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
 
         <div className="relative z-10 max-w-md space-y-4">
           <h2 className="text-3xl font-bold leading-tight tracking-tight text-balance">
-            Track daily tasks, team earnings, and savings plans in one place.
+            Rate books daily, track earnings, and grow your balance in one place.
           </h2>
           <p className="text-sm text-slate-200/90 leading-relaxed">
-            Built for fast, reliable use across English, Amharic, Afaan Oromoo, and Af-Soomaali — with all records saved directly on this device.
+            Built for fast, reliable use across English, Amharic, Afaan Oromoo, and Af-Soomaali.
           </p>
         </div>
 
@@ -833,7 +833,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
       {/* Footer copyright */}
       <div className="text-center z-10 pt-4 border-t border-slate-200/70">
         <p className="text-xs text-slate-400">
-          © {new Date().getFullYear()} EarnOva · Stored locally on this device
+          © {new Date().getFullYear()} EarnOva
         </p>
       </div>
       </div>

@@ -331,7 +331,7 @@ export function ShareBalanceModal({
                 <div>
                   <h3 className="text-sm font-black text-slate-950 uppercase tracking-tight">Share Balance</h3>
                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-none mt-0.5">
-                    Offline transfer code · send &amp; claim
+                    Transfer code · send &amp; claim
                   </p>
                 </div>
               </div>

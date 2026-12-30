@@ -315,7 +315,7 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp }: 
                 <li><span className="font-bold text-gray-700">1-Tap Fast Launch / ቀጥታ መግቢያ:</span> Access your daily book rating tasks instantly from your mobile home screen.</li>
                 <li><span className="font-bold text-gray-700">Ultra-Smooth / ፈጣን አጠቃቀም:</span> Reduced lag, faster load times, and native-feeling gesture navigation.</li>
                 <li><span className="font-bold text-gray-700">Instant Updates / ቀጥታ መረጃ:</span> Keep track of your task commissions and balances safely.</li>
-                <li><span className="font-bold text-gray-700">Optimized Security / አስተማማኝ ዋስትና:</span> Secure local sandbox sessions for reliable book rating execution.</li>
+                <li><span className="font-bold text-gray-700">Optimized Security / አስተማማኝ ዋስትና:</span> Secure protected sessions for reliable book rating execution.</li>
               </ul>
             </div>
 

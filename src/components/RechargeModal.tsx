@@ -503,7 +503,7 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
               </div>
               <div className="w-full p-4 bg-indigo-50 border border-indigo-200 rounded-2xl text-left space-y-2">
                 <p className="text-[10px] font-black text-indigo-800 uppercase tracking-wider">
-                  Instant Offline Verification Code
+                  Instant Verification Code
                 </p>
                 <div className="flex gap-2">
                   <input

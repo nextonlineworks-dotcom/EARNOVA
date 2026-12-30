@@ -3419,7 +3419,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 <div className="flex-1">
                   <h3 className="text-sm font-black italic uppercase tracking-tight text-white leading-none">System Start Fresh & Reset</h3>
                   <p className="text-[10px] text-gray-500 uppercase tracking-wider leading-relaxed mt-1">
-                    Completely resets the application state, clears local storage cache, resets the logged-in user balance stats, and restarts fresh on home onboarding page.
+                    Completely resets the application state, clears saved app data, resets the logged-in user balance stats, and restarts fresh on home onboarding page.
                   </p>
                 </div>
               </div>

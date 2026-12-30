@@ -1009,7 +1009,7 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
           <h3 className="text-sm font-black text-white">Unlock & Order Completion Codes</h3>
         </div>
         <p className="text-[11px] text-slate-400 mb-3">
-          Strict phone pre-binding is enforced — codes work offline only for the bound phone number across any device.
+          Strict phone pre-binding is enforced — codes work only for the bound phone number across any device.
         </p>
 
         <form onSubmit={handleGenerate} className="space-y-3">
