@@ -77,11 +77,6 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
       setInlineNotice({ ok: false, text: 'Telebirr is currently unavailable. Please use CBE Bank.' });
       return;
     }
-    if (!screenshot) {
-      WebApp.HapticFeedback.notificationOccurred('error');
-      setInlineNotice({ ok: false, text: 'Please upload a payment screenshot' });
-      return;
-    }
     if (!reference.trim()) {
       WebApp.HapticFeedback.notificationOccurred('error');
       setInlineNotice({ ok: false, text: 'FT code is required for CBE transfers' });
@@ -103,7 +98,7 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
         userId: uid,
         transactionId: reference.trim().toUpperCase(),
         method: paymentMethod,
-        proofImageUrl: screenshot
+        ...(screenshot ? { proofImageUrl: screenshot } : {})
       });
       setSubmittedRechargeId(createdRef.id);
       const audit = appendAuditLog({
@@ -173,7 +168,7 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
       setInlineNotice({ ok: true, text: `Verified! ETB ${numericAmt.toLocaleString()} credited to your wallet.` });
       setVerifyCodeInput('');
     } catch {
-      setInlineNotice({ ok: false, text: 'Could not finalize verification. Try in Recharge History.' });
+      setInlineNotice({ ok: false, text: 'Could not finalize verification. Try in Recharge Record.' });
     } finally {
       setVerifyBusy(false);
     }
@@ -424,7 +419,7 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
                   </div>
                   
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">{t('recharge_step1')}</label>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">{t('recharge_step1')} (Optional)</label>
                     <label className="cursor-pointer block">
                       <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
                       <div className="border-2 border-dashed border-gray-200 rounded-2xl p-6 flex flex-col items-center justify-center text-center space-y-2 bg-gray-50/50 hover:bg-gray-100 transition-colors">

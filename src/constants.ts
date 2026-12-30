@@ -33,16 +33,16 @@ export interface Investment {
 
 export const JOBS: Job[] = [
   { id: '0', level: JobLevel.INTERN, deposit: 0, dailyTasks: 5, eachOrder: 22, color: 'text-amber-900', bgColor: 'bg-amber-50' },
-  { id: '1', level: JobLevel.JOB1, deposit: 800, dailyTasks: 5, eachOrder: 26, color: 'text-orange-900', bgColor: 'bg-orange-50' },
-  { id: '2', level: JobLevel.JOB2, deposit: 2500, dailyTasks: 10, eachOrder: 33, color: 'text-blue-900', bgColor: 'bg-blue-50' },
-  { id: '3', level: JobLevel.JOB3, deposit: 5000, dailyTasks: 15, eachOrder: 69, color: 'text-emerald-900', bgColor: 'bg-emerald-50' },
-  { id: '4', level: JobLevel.JOB4, deposit: 10000, dailyTasks: 30, eachOrder: 70, color: 'text-rose-900', bgColor: 'bg-rose-50' },
-  { id: '5', level: JobLevel.JOB5, deposit: 17500, dailyTasks: 50, eachOrder: 87, color: 'text-sky-900', bgColor: 'bg-sky-50' },
-  { id: '6', level: JobLevel.JOB6, deposit: 35000, dailyTasks: 80, eachOrder: 93, color: 'text-purple-900', bgColor: 'bg-purple-50' },
-  { id: '7', level: JobLevel.JOB7, deposit: 90000, dailyTasks: 130, eachOrder: 103, color: 'text-indigo-900', bgColor: 'bg-indigo-50' },
-  { id: '8', level: JobLevel.JOB8, deposit: 150000, dailyTasks: 200, eachOrder: 160, color: 'text-fuchsia-900', bgColor: 'bg-fuchsia-50' },
-  { id: '9', level: JobLevel.JOB9, deposit: 500000, dailyTasks: 350, eachOrder: 192, color: 'text-pink-900', bgColor: 'bg-pink-50' },
-  { id: '10', level: JobLevel.JOB10, deposit: 1000000, dailyTasks: 600, eachOrder: 240, color: 'text-amber-900', bgColor: 'bg-amber-100' },
+  { id: '1', level: JobLevel.JOB1, deposit: 800, dailyTasks: 5, eachOrder: 8, color: 'text-orange-900', bgColor: 'bg-orange-50' },
+  { id: '2', level: JobLevel.JOB2, deposit: 2500, dailyTasks: 10, eachOrder: 12.5, color: 'text-blue-900', bgColor: 'bg-blue-50' },
+  { id: '3', level: JobLevel.JOB3, deposit: 5000, dailyTasks: 20, eachOrder: 12.5, color: 'text-emerald-900', bgColor: 'bg-emerald-50' },
+  { id: '4', level: JobLevel.JOB4, deposit: 10000, dailyTasks: 40, eachOrder: 12.5, color: 'text-rose-900', bgColor: 'bg-rose-50' },
+  { id: '5', level: JobLevel.JOB5, deposit: 17500, dailyTasks: 50, eachOrder: 17.5, color: 'text-sky-900', bgColor: 'bg-sky-50' },
+  { id: '6', level: JobLevel.JOB6, deposit: 35000, dailyTasks: 70, eachOrder: 25, color: 'text-purple-900', bgColor: 'bg-purple-50' },
+  { id: '7', level: JobLevel.JOB7, deposit: 90000, dailyTasks: 150, eachOrder: 30, color: 'text-indigo-900', bgColor: 'bg-indigo-50' },
+  { id: '8', level: JobLevel.JOB8, deposit: 150000, dailyTasks: 200, eachOrder: 37.5, color: 'text-fuchsia-900', bgColor: 'bg-fuchsia-50' },
+  { id: '9', level: JobLevel.JOB9, deposit: 500000, dailyTasks: 400, eachOrder: 62.5, color: 'text-pink-900', bgColor: 'bg-pink-50' },
+  { id: '10', level: JobLevel.JOB10, deposit: 1000000, dailyTasks: 500, eachOrder: 100, color: 'text-amber-900', bgColor: 'bg-amber-100' },
 ];
 
 export interface PositionRule {
@@ -52,13 +52,13 @@ export interface PositionRule {
 }
 
 export const POSITION_RULES: PositionRule[] = [
-  { position: 'Internship Assistant', teamSize: '15 direct reports', monthlySalary: 6000 },
-  { position: 'Official Assistant', teamSize: '25 direct reports', monthlySalary: 10000 },
-  { position: 'Formal Supervisor', teamSize: '25-150-person team', monthlySalary: 18000 },
-  { position: 'Marketing Manager', teamSize: '25-500-person team', monthlySalary: 35000 },
-  { position: 'Regional Manager', teamSize: '25-1500-person team', monthlySalary: 70000 },
-  { position: 'Marketing Director', teamSize: '25-3500-person team', monthlySalary: 150000 },
-  { position: 'Company Partner', teamSize: '25-7000-person team', monthlySalary: 300000 },
+  { position: 'Internship Assistant', teamSize: '15 direct reports', monthlySalary: 1500 },
+  { position: 'Official Assistant', teamSize: '25 direct reports', monthlySalary: 2400 },
+  { position: 'Formal Supervisor', teamSize: '25-150-person team', monthlySalary: 5000 },
+  { position: 'Marketing Manager', teamSize: '25-500-person team', monthlySalary: 12000 },
+  { position: 'Regional Manager', teamSize: '25-1500-person team', monthlySalary: 30000 },
+  { position: 'Marketing Director', teamSize: '25-3500-person team', monthlySalary: 70000 },
+  { position: 'Company Partner', teamSize: '25-7000-person team', monthlySalary: 150000 },
 ];
 
 export interface CommissionRule {
@@ -83,16 +83,16 @@ export const UP_LEVEL_RULES: CommissionRule[] = [
 ];
 
 export const TASK_RULES: CommissionRule[] = [
-  { level: 'JOB1', ratio: '5%-3%-1%', level1: 6.5, level2: 3.9, level3: 1.3 },
-  { level: 'JOB2', ratio: '5%-3%-1%', level1: 16.5, level2: 9.9, level3: 3.3 },
-  { level: 'JOB3', ratio: '5%-3%-1%', level1: 51.75, level2: 31.05, level3: 10.35 },
-  { level: 'JOB4', ratio: '5%-3%-1%', level1: 105, level2: 63, level3: 21 },
-  { level: 'JOB5', ratio: '5%-3%-1%', level1: 216, level2: 129.6, level3: 43.2 },
-  { level: 'JOB6', ratio: '5%-3%-1%', level1: 372, level2: 223.2, level3: 74.4 },
-  { level: 'JOB7', ratio: '5%-3%-1%', level1: 669.5, level2: 401.7, level3: 133.9 },
-  { level: 'JOB8', ratio: '5%-3%-1%', level1: 1600, level2: 960, level3: 320 },
-  { level: 'JOB9', ratio: '5%-3%-1%', level1: 3360, level2: 2016, level3: 672 },
-  { level: 'JOB10', ratio: '5%-3%-1%', level1: 7200, level2: 4320, level3: 1440 },
+  { level: 'JOB1', ratio: '5%-3%-1%', level1: 2, level2: 1.2, level3: 0.4 },
+  { level: 'JOB2', ratio: '5%-3%-1%', level1: 6.25, level2: 3.75, level3: 1.25 },
+  { level: 'JOB3', ratio: '5%-3%-1%', level1: 12.5, level2: 7.5, level3: 2.5 },
+  { level: 'JOB4', ratio: '5%-3%-1%', level1: 25, level2: 15, level3: 5 },
+  { level: 'JOB5', ratio: '5%-3%-1%', level1: 43.75, level2: 26.25, level3: 8.75 },
+  { level: 'JOB6', ratio: '5%-3%-1%', level1: 87.5, level2: 52.5, level3: 17.5 },
+  { level: 'JOB7', ratio: '5%-3%-1%', level1: 225, level2: 135, level3: 45 },
+  { level: 'JOB8', ratio: '5%-3%-1%', level1: 375, level2: 225, level3: 75 },
+  { level: 'JOB9', ratio: '5%-3%-1%', level1: 1250, level2: 750, level3: 250 },
+  { level: 'JOB10', ratio: '5%-3%-1%', level1: 2500, level2: 1500, level3: 500 },
 ];
 
 export const INVESTMENTS: Investment[] = [

@@ -41,6 +41,7 @@ import {
   getEffectiveInvitedCount,
   getPhoneTail,
   getShareTemplates,
+  isRegularUserLevel,
   normalizeInvitePhone,
   verifyInviterCode,
 } from '../utils/inviteGiftCodeEngine';
@@ -165,6 +166,7 @@ export function InviteGiftSection({
   );
   const userName = String(currentUser?.fullName || 'Member');
   const userRank = String(currentUser?.currentLevel || 'INTERN');
+  const isRegularOrVip = isRegularUserLevel(userRank);
   const userId = String(currentUser?.id || getUserDocId() || userPhone);
 
   const [inviteState, setInviteState] = useState(() => getInviteStateForPhone(userPhone));
@@ -423,6 +425,11 @@ export function InviteGiftSection({
   const handleVerifyInviter = () => {
     setInviterVerifyError(null);
     setGenError(null);
+    if (!isRegularOrVip) {
+      setVerifiedInviter(null);
+      setInviterVerifyError('You must become a Regular / VIP user (Job 1 or higher) to verify an inviter code.');
+      return;
+    }
     const result = verifyInviterCode(inviterCodeInput, userPhone);
     if (result.ok === false) {
       setVerifiedInviter(null);
@@ -439,6 +446,10 @@ export function InviteGiftSection({
 
   const handleGenerateOneTimeGift = async () => {
     if (!verifiedInviter || genBusy) return;
+    if (!isRegularOrVip) {
+      setGenError('You must become a Regular / VIP user (Job 1 or higher) to generate this gift code.');
+      return;
+    }
     setGenBusy(true);
     setGenError(null);
     try {
@@ -1010,12 +1021,33 @@ export function InviteGiftSection({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <p className="text-[11.5px] text-slate-500">
-                          Paste your inviter&apos;s <span className="font-mono font-bold text-slate-700">{INVITER_PREFIX}...</span> code to verify them and generate a 1-time return gift code.
+                        <p className="text-[11.5px] text-slate-600">
+                          Paste your inviter&apos;s <span className="font-mono font-bold text-slate-800">{INVITER_PREFIX}...</span> code to verify them and generate a 1-time return gift code.
                         </p>
+
+                        {!isRegularOrVip && (
+                          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-semibold leading-snug">
+                            <Lock size={15} className="shrink-0 mt-0.5 text-amber-700" />
+                            <div className="space-y-1.5">
+                              <p>
+                                <strong>Regular / VIP Required:</strong> Upgrade to <strong>Job 1 or higher</strong> to verify an inviter code and send the 1-time gift code.
+                              </p>
+                              {onClose && (
+                                <button
+                                  type="button"
+                                  onClick={onClose}
+                                  className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold uppercase tracking-wider"
+                                >
+                                  Upgrade to Job 1+
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
 
                         <textarea
                           rows={2}
+                          disabled={!isRegularOrVip}
                           value={inviterCodeInput}
                           onChange={(e) => {
                             setInviterCodeInput(e.target.value);
@@ -1023,7 +1055,7 @@ export function InviteGiftSection({
                             setVerifiedInviter(null);
                           }}
                           placeholder={`Paste ${INVITER_PREFIX}... code or invite message`}
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-800 focus:border-blue-500 focus:outline-none focus:bg-white resize-none"
+                          className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none focus:bg-white resize-none disabled:opacity-50 disabled:cursor-not-allowed"
                         />
 
                         {inviterVerifyError && (
@@ -1036,10 +1068,11 @@ export function InviteGiftSection({
                         {!verifiedInviter ? (
                           <button
                             type="button"
+                            disabled={!isRegularOrVip}
                             onClick={handleVerifyInviter}
-                            className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors active:scale-[0.98] cursor-pointer"
+                            className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                           >
-                            Verify Inviter Code
+                            {isRegularOrVip ? 'Verify Inviter Code' : 'Regular / VIP (Job 1+) Required'}
                           </button>
                         ) : (
                           <div className="space-y-3">

@@ -1,21 +1,43 @@
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Lock, Mail, Phone, ChevronRight, CheckCircle2, Shield, Eye, EyeOff, User, Image, Download } from 'lucide-react';
+import { X, Lock, Mail, Phone, ChevronRight, CheckCircle2, Shield, Eye, EyeOff, User, Image, Download, Shuffle } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import WebApp from '@twa-dev/sdk';
 import { cn } from '../lib/utils';
 import { AdminCouncil } from './AdminCouncil';
 import { auth, isUserAdmin, db, getUserDocId } from '../lib/firebase';
 
+const AVATAR_STYLES = [
+  { id: 'adventurer', label: 'Characters' },
+  { id: 'avataaars', label: 'Classic' },
+  { id: 'micah', label: 'Modern' },
+  { id: 'lorelei', label: 'Illustrated' },
+  { id: 'personas', label: 'Personas' },
+  { id: 'fun-emoji', label: 'Emoji' },
+] as const;
+
+const AVATAR_BG_COLORS = ['b6e3f4', 'c0aede', 'd1d4f9', 'ffd5dc', 'ffdfbf', 'c7f9cc'];
+
+const BASE_AVATAR_SEEDS = [
+  'Abebe', 'Selam', 'Dawit', 'Hana',
+  'Yonas', 'Mekdes', 'Biniam', 'Sara',
+  'Elias', 'Rahel', 'Kidus', 'Lydia',
+];
+
+export function buildDiceBearAvatarUrl(style: string, seed: string, bgHex = 'b6e3f4'): string {
+  return `https://api.dicebear.com/9.x/${encodeURIComponent(style)}/svg?seed=${encodeURIComponent(seed)}&backgroundColor=${bgHex}`;
+}
+
 interface AccountSettingsModalProps {
   onClose: () => void;
   t: any;
   initialView?: SettingView;
   onInstallApp?: () => void;
+  onAvatarUpdated?: (avatarUrl: string, avatarSeed: string) => void;
 }
 
 type SettingView = 'MENU' | 'PASSWORD' | 'EMAIL' | 'PHONE' | 'ADMIN' | 'NAME' | 'AVATAR' | 'APP';
 
-export function AccountSettingsModal({ onClose, t, initialView, onInstallApp }: AccountSettingsModalProps) {
+export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, onAvatarUpdated }: AccountSettingsModalProps) {
   const [view, setView] = useState<SettingView>(initialView || 'MENU');
   const [isSuccess, setIsSuccess] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
@@ -25,7 +47,12 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp }: 
   const [nameError, setNameError] = useState('');
   const [isSubmittingName, setIsSubmittingName] = useState(false);
 
-  const [selectedAvatarSeed, setSelectedAvatarSeed] = useState('bugatti');
+  const [avatarStyle, setAvatarStyle] = useState<string>('adventurer');
+  const [avatarBatch, setAvatarBatch] = useState<number>(0);
+  const [selectedAvatarSeed, setSelectedAvatarSeed] = useState('Abebe');
+  const [selectedAvatarUrl, setSelectedAvatarUrl] = useState(() =>
+    buildDiceBearAvatarUrl('adventurer', 'Abebe', AVATAR_BG_COLORS[0])
+  );
   const [avatarError, setAvatarError] = useState('');
   const [isSubmittingAvatar, setIsSubmittingAvatar] = useState(false);
 
@@ -42,6 +69,9 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp }: 
           }
           if (data && data.avatarSeed) {
             setSelectedAvatarSeed(data.avatarSeed);
+          }
+          if (data && data.avatarUrl && String(data.avatarUrl).startsWith('http')) {
+            setSelectedAvatarUrl(data.avatarUrl);
           }
         }
       } catch (err) {
@@ -87,21 +117,14 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp }: 
     try {
       const { doc, updateDoc } = await import('firebase/firestore');
       const userDocRef = doc(db, 'users', getUserDocId());
-      const presets: { [key: string]: string } = {
-        bugatti: 'https://images.unsplash.com/photo-1600706432505-1a8db0dd1d20?auto=format&fit=crop&w=150&h=150&q=80',
-        lamborghini: 'https://images.unsplash.com/photo-1621135802920-133df287f89c?auto=format&fit=crop&w=150&h=150&q=80',
-        rollsroyce: 'https://images.unsplash.com/photo-1632245889029-e406faaa34cd?auto=format&fit=crop&w=150&h=150&q=80',
-        ferrari: 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?auto=format&fit=crop&w=150&h=150&q=80',
-        gwagon: 'https://images.unsplash.com/photo-1520050206274-a1ae446fa3ca?auto=format&fit=crop&w=150&h=150&q=80',
-        privatejet1: 'https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=150&h=150&q=80',
-        privatejet2: 'https://images.unsplash.com/photo-1583608205776-bfd35f0d9f83?auto=format&fit=crop&w=150&h=150&q=80',
-        privatejet3: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=150&h=150&q=80',
-      };
-      const url = presets[selectedAvatarSeed] || presets.bugatti;
+      const finalUrl = selectedAvatarUrl || buildDiceBearAvatarUrl(avatarStyle, selectedAvatarSeed, AVATAR_BG_COLORS[0]);
       await updateDoc(userDocRef, {
         avatarSeed: selectedAvatarSeed,
-        avatarUrl: url
+        avatarUrl: finalUrl
       });
+      if (onAvatarUpdated) {
+        onAvatarUpdated(finalUrl, selectedAvatarSeed);
+      }
       handleUpdate();
     } catch (err: any) {
       setAvatarError(err.message || 'Error occurred while updating avatar.');
@@ -235,40 +258,88 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp }: 
             </button>
           </div>
         );
-      case 'AVATAR':
-        const avatarPresets = [
-          { seed: 'bugatti', label: 'Bugatti', url: 'https://images.unsplash.com/photo-1600706432505-1a8db0dd1d20?auto=format&fit=crop&w=150&h=150&q=80' },
-          { seed: 'lamborghini', label: 'Lambo', url: 'https://images.unsplash.com/photo-1621135802920-133df287f89c?auto=format&fit=crop&w=150&h=150&q=80' },
-          { seed: 'rollsroyce', label: 'Rolls-P', url: 'https://images.unsplash.com/photo-1632245889029-e406faaa34cd?auto=format&fit=crop&w=150&h=150&q=80' },
-          { seed: 'ferrari', label: 'Ferrari', url: 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?auto=format&fit=crop&w=150&h=150&q=80' },
-          { seed: 'gwagon', label: 'G-Wagon', url: 'https://images.unsplash.com/photo-1520050206274-a1ae446fa3ca?auto=format&fit=crop&w=150&h=150&q=80' },
-          { seed: 'privatejet1', label: 'Gulfstream', url: 'https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=150&h=150&q=80' },
-          { seed: 'privatejet2', label: 'Falcon Jet', url: 'https://images.unsplash.com/photo-1583608205776-bfd35f0d9f83?auto=format&fit=crop&w=150&h=150&q=80' },
-          { seed: 'privatejet3', label: 'Boeing BBJ', url: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=150&h=150&q=80' }
-        ];
+      case 'AVATAR': {
+        const avatarPresets = BASE_AVATAR_SEEDS.map((name, idx) => {
+          const seed = avatarBatch === 0 ? `${avatarStyle}-${name}` : `${avatarStyle}-${name}-${avatarBatch}`;
+          const bg = AVATAR_BG_COLORS[(idx + avatarBatch) % AVATAR_BG_COLORS.length];
+          return {
+            seed,
+            label: name,
+            url: buildDiceBearAvatarUrl(avatarStyle, seed, bg),
+          };
+        });
         return (
-          <div className="space-y-4 p-6">
-            <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 mb-2 text-center">Select Your Luxury Vehicle Avatar</h3>
-            <div className="grid grid-cols-4 gap-4 max-h-[220px] overflow-y-auto p-1">
+          <div className="space-y-4 p-5">
+            {/* Live Preview + Shuffle */}
+            <div className="flex items-center justify-between bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-blue-600 shadow-sm bg-blue-50 shrink-0">
+                  <img src={selectedAvatarUrl} alt="Selected Avatar" className="w-full h-full object-cover" />
+                </div>
+                <div>
+                  <p className="text-xs font-black text-slate-900 uppercase tracking-tight">Choose Avatar</p>
+                  <p className="text-[10px] font-semibold text-slate-500">Pick a style &amp; character</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  WebApp.HapticFeedback.impactOccurred('light');
+                  setAvatarBatch((b) => b + 1);
+                }}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 active:scale-95 transition-all"
+              >
+                <Shuffle size={13} />
+                More
+              </button>
+            </div>
+
+            {/* Online Library Style Tabs */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              {AVATAR_STYLES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    setAvatarStyle(st.id);
+                    WebApp.HapticFeedback.impactOccurred('light');
+                  }}
+                  className={cn(
+                    "px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap border transition-all",
+                    avatarStyle === st.id
+                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                  )}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Avatar Grid */}
+            <div className="grid grid-cols-4 gap-3 max-h-[250px] overflow-y-auto p-1">
               {avatarPresets.map((p) => {
-                const url = p.url;
-                const isSelected = selectedAvatarSeed === p.seed;
+                const isSelected = selectedAvatarUrl === p.url;
                 return (
                   <button
                     key={p.seed}
+                    type="button"
                     onClick={() => {
                       setSelectedAvatarSeed(p.seed);
+                      setSelectedAvatarUrl(p.url);
                       WebApp.HapticFeedback.impactOccurred('light');
                     }}
                     className={cn(
-                      "flex flex-col items-center p-2 rounded-2xl border transition-all active:scale-95 bg-white relative",
-                      isSelected ? "border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20" : "border-gray-100 hover:border-gray-200"
+                      "flex flex-col items-center p-2 rounded-2xl border-2 transition-all active:scale-95 bg-white relative",
+                      isSelected ? "border-blue-600 bg-blue-50/60 shadow-sm" : "border-slate-100 hover:border-slate-300"
                     )}
                   >
-                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-gray-50 border border-gray-100 shadow-sm mb-1.5">
-                      <img src={url} alt={p.label} className="w-full h-full object-cover" />
+                    <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-50 border border-slate-200 shadow-sm mb-1.5">
+                      <img src={p.url} alt={p.label} className="w-full h-full object-cover" loading="lazy" />
                     </div>
-                    <span className="text-[8px] font-black text-gray-500 uppercase tracking-tight text-center leading-none h-4 flex items-center justify-center">{p.label}</span>
+                    <span className="text-[9px] font-bold text-slate-700 truncate max-w-full leading-none">
+                      {p.label}
+                    </span>
                     {isSelected && (
                       <div className="absolute top-1 right-1 bg-blue-600 text-white p-0.5 rounded-full ring-2 ring-white">
                         <CheckCircle2 size={10} className="stroke-[3]" />
@@ -284,14 +355,16 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp }: 
             )}
 
             <button 
+              type="button"
               onClick={handleUpdateAvatar} 
               disabled={isSubmittingAvatar}
-              className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-200 active:scale-95 transition-all disabled:opacity-50 mt-2"
+              className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-md active:scale-95 transition-all disabled:opacity-50"
             >
-              {isSubmittingAvatar ? 'Setting...' : 'Select Avatar'}
+              {isSubmittingAvatar ? 'Saving...' : 'Save Avatar'}
             </button>
           </div>
         );
+      }
       case 'ADMIN':
         return <AdminCouncil onBack={() => setView('MENU')} />;
       case 'APP':

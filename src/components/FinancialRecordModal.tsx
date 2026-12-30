@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
@@ -15,22 +15,26 @@ import {
   Gift,
   Percent,
   Users,
-  ArrowLeft
+  ArrowLeft,
+  ShieldCheck,
+  ChevronDown,
+  Loader2
 } from 'lucide-react';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer,
-} from 'recharts';
-import { db, auth, handleFirestoreError, OperationType, getUserDocId } from '../lib/firebase';
-import { collection, query, where, orderBy, getDocs, limit } from 'firebase/firestore';
+import { db, auth, getUserDocId } from '../lib/firebase';
+import { collection, query, where, getDocs, limit, doc, updateDoc, setDoc, getDoc, increment } from 'firebase/firestore';
 import { cn } from '../lib/utils';
 import WebApp from '@twa-dev/sdk';
 import { JOBS, JobLevel } from '../constants';
+import {
+  appendAuditLog,
+  getUsedCodes,
+  markCodeUsed,
+  markLedgerCodeUsed,
+  markUnlockCodeUsed,
+  verifySignedAmountCode,
+  verifyUnlockCode,
+} from '../utils/verificationEngine';
+import { redeemUnlockCodeRemote, syncAuditLog, syncUsedCode } from '../utils/offlineSync';
 
 interface FinancialRecordModalProps {
   isOpen: boolean;
@@ -43,16 +47,55 @@ interface FinancialRecordModalProps {
   currentJobLevel: JobLevel;
   t: any;
   initialTab?: 'RECHARGE' | 'WITHDRAW' | 'BONUS' | 'COMMISSION' | null;
+  userPhone?: string;
+  onRechargeVerified?: (amount: number) => void;
 }
 
-export function FinancialRecordModal({ isOpen, onClose, balance, currentJobLevel, t, initialTab = null }: FinancialRecordModalProps) {
+export function FinancialRecordModal({
+  isOpen,
+  onClose,
+  balance,
+  currentJobLevel,
+  initialTab = null,
+  userPhone: propUserPhone,
+  onRechargeVerified,
+}: FinancialRecordModalProps) {
   const [activeTab, setActiveTab] = useState<'RECHARGE' | 'WITHDRAW' | 'BONUS' | 'COMMISSION' | null>(initialTab);
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
+  const [codeInputs, setCodeInputs] = useState<Record<string, string>>({});
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [codeFeedback, setCodeFeedback] = useState<Record<string, { ok: boolean; msg: string }>>({});
+  const [resolvedPhone, setResolvedPhone] = useState<string>(propUserPhone || '');
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
+      setExpandedItemId(null);
+      setCodeFeedback({});
     }
   }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    if (propUserPhone) {
+      setResolvedPhone(propUserPhone);
+      return;
+    }
+    const stored = localStorage.getItem('earnova_logged_in_phone') || '';
+    if (stored) {
+      setResolvedPhone(stored);
+      return;
+    }
+    const uid = getUserDocId();
+    if (isOpen && uid && uid !== 'guest') {
+      getDoc(doc(db, 'users', uid))
+        .then((snap) => {
+          const p = snap.data()?.phoneNumber;
+          if (p) setResolvedPhone(p);
+        })
+        .catch(() => {});
+    }
+  }, [isOpen, propUserPhone]);
+
   const [recharges, setRecharges] = useState<any[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [bonuses, setBonuses] = useState<any[]>([]);
@@ -62,6 +105,214 @@ export function FinancialRecordModal({ isOpen, onClose, balance, currentJobLevel
   const [loading, setLoading] = useState(true);
 
   const totalBalance = balance.income + balance.personal + balance.workDeposit;
+
+  const isPendingStatus = (st?: string) => {
+    const s = String(st || 'pending').toLowerCase();
+    return s === 'pending' || s === 'processing' || s === 'awaiting' || s === 'under review';
+  };
+
+  const handleVerifyRecharge = async (item: any, e: React.FormEvent) => {
+    e.preventDefault();
+    const uid = getUserDocId();
+    const rawCode = (codeInputs[item.id] || '').trim();
+    if (!rawCode) {
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: false, msg: 'Enter your XXXXX-XXXXX verification code.' },
+      }));
+      return;
+    }
+    const phoneToVerify = resolvedPhone || auth.currentUser?.phoneNumber || item.userId || uid;
+    const refToVerify =
+      item.transactionId || item.reference || item.ftCode || `DEP${String(item.id || '').slice(-6).toUpperCase()}`;
+    const amount = Number(item.amount) || 0;
+
+    setVerifyingId(item.id);
+    const res = verifySignedAmountCode({
+      code: rawCode,
+      phone: phoneToVerify,
+      amount,
+      ref: refToVerify,
+      usedCodes: getUsedCodes(),
+    });
+
+    if (!res.valid || !res.matchedCode) {
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: false, msg: res.reason || 'Invalid verification code.' },
+      }));
+      setVerifyingId(null);
+      return;
+    }
+
+    try {
+      const latestSnap = await getDoc(doc(db, 'recharges', item.id));
+      if (latestSnap.exists() && String(latestSnap.data()?.status || '').toLowerCase() === 'approved') {
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: 'This recharge is already verified.' },
+        }));
+        return;
+      }
+
+      markCodeUsed(res.matchedCode);
+      markLedgerCodeUsed(res.matchedCode, phoneToVerify);
+
+      await updateDoc(doc(db, 'recharges', item.id), {
+        status: 'approved',
+        verifiedCode: res.formattedCode || res.matchedCode,
+        verifiedOfflineAt: Date.now(),
+      });
+
+      await setDoc(
+        doc(db, 'users', uid),
+        {
+          personal: increment(amount),
+          totalRecharged: increment(amount),
+        },
+        { merge: true }
+      );
+
+      syncUsedCode(res.matchedCode, phoneToVerify).catch(() => {});
+      const audit = appendAuditLog({
+        userId: uid,
+        phone: phoneToVerify,
+        actionType: 'DEPOSIT_VERIFIED',
+        description: `Verified deposit ${item.id} with code ${res.formattedCode || res.matchedCode} (+ETB ${amount}).`,
+        actor: 'user',
+      });
+      syncAuditLog(audit).catch(() => {});
+
+      setRecharges((prev) =>
+        prev.map((r) => (r.id === item.id ? { ...r, status: 'approved', verifiedCode: res.formattedCode } : r))
+      );
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: true, msg: `Verified! ETB ${amount.toLocaleString()} added to your wallet.` },
+      }));
+      setCodeInputs((prev) => ({ ...prev, [item.id]: '' }));
+      if (onRechargeVerified) onRechargeVerified(amount);
+      WebApp.HapticFeedback.notificationOccurred('success');
+    } catch {
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: false, msg: 'Could not update deposit record. Please try again.' },
+      }));
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
+  const handleVerifyWithdrawal = async (item: any, e: React.FormEvent) => {
+    e.preventDefault();
+    const uid = getUserDocId();
+    const rawCode = (codeInputs[item.id] || '').trim().toUpperCase();
+    if (!rawCode) {
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: false, msg: 'Enter your verification or TL unlock code.' },
+      }));
+      return;
+    }
+    const phoneToVerify = resolvedPhone || auth.currentUser?.phoneNumber || item.userId || uid;
+    setVerifyingId(item.id);
+
+    if (rawCode.startsWith('TL-') || rawCode.startsWith('TL')) {
+      const res = verifyUnlockCode({
+        code: rawCode,
+        phone: phoneToVerify,
+        prefix: 'TL',
+        extraParam: 'TL',
+        usedCodes: getUsedCodes(),
+      });
+      if (!res.valid || !res.matchedCode) {
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: res.reason || 'Invalid TL unlock code.' },
+        }));
+        setVerifyingId(null);
+        return;
+      }
+      markCodeUsed(res.matchedCode);
+      markUnlockCodeUsed(res.matchedCode);
+      try {
+        await updateDoc(doc(db, 'withdrawals', item.id), {
+          taxTimeLockCleared: true,
+          taxUnlockCode: res.formattedCode || res.matchedCode,
+        });
+      } catch {}
+      redeemUnlockCodeRemote(res.matchedCode, false).catch(() => {});
+      const audit = appendAuditLog({
+        userId: uid,
+        phone: phoneToVerify,
+        actionType: 'TAX_TIMELOCK_UNLOCKED',
+        description: `Unlocked tax time-lock on withdrawal ${item.id} with ${res.formattedCode || res.matchedCode}.`,
+        actor: 'user',
+      });
+      syncAuditLog(audit).catch(() => {});
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: true, msg: 'Tax time-lock cleared successfully!' },
+      }));
+      setCodeInputs((prev) => ({ ...prev, [item.id]: '' }));
+      setVerifyingId(null);
+      WebApp.HapticFeedback.notificationOccurred('success');
+      return;
+    }
+
+    const refToVerify =
+      item.taxFtCode || item.taxReference || item.transactionId || `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
+    const res = verifySignedAmountCode({
+      code: rawCode,
+      phone: phoneToVerify,
+      amount: Number(item.amount) || 0,
+      ref: refToVerify,
+      usedCodes: getUsedCodes(),
+    });
+    if (!res.valid || !res.matchedCode) {
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: false, msg: res.reason || 'Invalid release code.' },
+      }));
+      setVerifyingId(null);
+      return;
+    }
+
+    try {
+      markCodeUsed(res.matchedCode);
+      markLedgerCodeUsed(res.matchedCode, phoneToVerify);
+      await updateDoc(doc(db, 'withdrawals', item.id), {
+        status: 'successful',
+        releaseCode: res.formattedCode || res.matchedCode,
+        releasedOfflineAt: Date.now(),
+      });
+      syncUsedCode(res.matchedCode, phoneToVerify).catch(() => {});
+      const audit = appendAuditLog({
+        userId: uid,
+        phone: phoneToVerify,
+        actionType: 'WITHDRAWAL_RELEASED',
+        description: `Verified withdrawal release code ${res.formattedCode || res.matchedCode} for ETB ${item.amount}.`,
+        actor: 'user',
+      });
+      syncAuditLog(audit).catch(() => {});
+      setWithdrawals((prev) =>
+        prev.map((w) => (w.id === item.id ? { ...w, status: 'successful', releaseCode: res.formattedCode } : w))
+      );
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: true, msg: 'Release code verified! Payout marked complete.' },
+      }));
+      setCodeInputs((prev) => ({ ...prev, [item.id]: '' }));
+      WebApp.HapticFeedback.notificationOccurred('success');
+    } catch {
+      setCodeFeedback((prev) => ({
+        ...prev,
+        [item.id]: { ok: false, msg: 'Could not update withdrawal status.' },
+      }));
+    } finally {
+      setVerifyingId(null);
+    }
+  };
   
   useEffect(() => {
     let active = true;
@@ -692,12 +943,26 @@ export function FinancialRecordModal({ isOpen, onClose, balance, currentJobLevel
                         }
                       }
 
+                      const canVerify = (isRecharge || isWithdraw) && isPendingStatus(status);
+                      const isExpanded = expandedItemId === item.id;
+                      const fb = codeFeedback[item.id];
+
                       return (
                         <motion.div 
                           key={item.id}
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
-                          className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm space-y-3 active:scale-[0.99] transition-transform"
+                          className={cn(
+                            "bg-white p-4 rounded-2xl border shadow-sm space-y-3 transition-all",
+                            canVerify
+                              ? "border-amber-300 hover:border-blue-400 cursor-pointer"
+                              : "border-gray-100"
+                          )}
+                          onClick={() => {
+                            if (!canVerify) return;
+                            WebApp.HapticFeedback.impactOccurred('light');
+                            setExpandedItemId((prev) => (prev === item.id ? null : item.id));
+                          }}
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
@@ -711,9 +976,17 @@ export function FinancialRecordModal({ isOpen, onClose, balance, currentJobLevel
                                 <p className="text-sm font-black text-gray-900 uppercase italic">ETB {Number(item.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                               </div>
                             </div>
-                            <div className={cn("px-3 py-1.5 rounded-full border text-[8px] font-black uppercase flex items-center gap-1.5", getStatusColor(status))}>
-                              {getStatusIcon(status)}
-                              {status}
+                            <div className="flex items-center gap-1.5">
+                              <div className={cn("px-3 py-1.5 rounded-full border text-[8px] font-black uppercase flex items-center gap-1.5", getStatusColor(status))}>
+                                {getStatusIcon(status)}
+                                {status}
+                              </div>
+                              {canVerify && (
+                                <ChevronDown
+                                  size={16}
+                                  className={cn("text-amber-600 transition-transform", isExpanded && "rotate-180")}
+                                />
+                              )}
                             </div>
                           </div>
                           
@@ -731,6 +1004,62 @@ export function FinancialRecordModal({ isOpen, onClose, balance, currentJobLevel
                               </p>
                             </div>
                           </div>
+
+                          {canVerify && !isExpanded && (
+                            <div className="pt-2 border-t border-amber-100 flex items-center justify-between text-[10px] font-bold text-blue-700">
+                              <span className="flex items-center gap-1.5">
+                                <ShieldCheck size={13} />
+                                Tap to verify with code
+                              </span>
+                              <span className="text-[9px] uppercase tracking-wider text-amber-700">Pending</span>
+                            </div>
+                          )}
+
+                          {canVerify && isExpanded && (
+                            <form
+                              onSubmit={(e) => (isRecharge ? handleVerifyRecharge(item, e) : handleVerifyWithdrawal(item, e))}
+                              onClick={(e) => e.stopPropagation()}
+                              className="pt-3 border-t border-slate-200 space-y-2.5"
+                            >
+                              <p className="text-[10px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                                <ShieldCheck size={13} className="text-blue-600" />
+                                {isRecharge ? 'Enter Deposit Verification Code' : 'Enter Release / TL Unlock Code'}
+                              </p>
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={codeInputs[item.id] || ''}
+                                  onChange={(e) =>
+                                    setCodeInputs((prev) => ({ ...prev, [item.id]: e.target.value.toUpperCase() }))
+                                  }
+                                  placeholder={isRecharge ? 'XXXXX-XXXXX' : 'XXXXX-XXXXX or TL-...'}
+                                  className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-xs font-mono font-bold text-slate-900 uppercase outline-none focus:border-blue-600 focus:bg-white"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={verifyingId === item.id}
+                                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-50 shrink-0"
+                                >
+                                  {verifyingId === item.id ? <Loader2 size={13} className="animate-spin" /> : 'Verify'}
+                                </button>
+                              </div>
+                            </form>
+                          )}
+
+                          {fb && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className={cn(
+                                "p-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5",
+                                fb.ok
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                  : "bg-rose-50 border-rose-200 text-rose-700"
+                              )}
+                            >
+                              {fb.ok ? <CheckCircle2 size={14} className="shrink-0" /> : <AlertCircle size={14} className="shrink-0" />}
+                              <span>{fb.msg}</span>
+                            </div>
+                          )}
                         </motion.div>
                       );
                     });

@@ -55,7 +55,6 @@ import { InviteModal } from './components/InviteModal';
 import { TeamModal } from './components/TeamModal';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { WithdrawalHistoryModal } from './components/WithdrawalHistoryModal';
-import { RechargeHistoryModal } from './components/RechargeHistoryModal';
 import { TaskHistoryModal } from './components/TaskHistoryModal';
 import { FinancialRecordModal } from './components/FinancialRecordModal';
 import { PersonalInfoModal } from './components/PersonalInfoModal';
@@ -382,14 +381,13 @@ export default function App() {
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showWithdrawHistoryModal, setShowWithdrawHistoryModal] = useState(false);
-  const [showRechargeHistoryModal, setShowRechargeHistoryModal] = useState(false);
   const [showTaskHistoryModal, setShowTaskHistoryModal] = useState(false);
   const [showFinancialRecordModal, setShowFinancialRecordModal] = useState(false);
   const [financialRecordInitialTab, setFinancialRecordInitialTab] = useState<'RECHARGE' | 'WITHDRAW' | 'BONUS' | 'COMMISSION' | null>(null);
   const [showPersonalInfoModal, setShowPersonalInfoModal] = useState(false);
   const [showAboutUsModal, setShowAboutUsModal] = useState(false);
   const [showSigningModal, setShowSigningModal] = useState<{ level: JobLevel, deposit: number } | null>(null);
-  const [showAccountSettingsModal, setShowAccountSettingsModal] = useState<{ isOpen: boolean, initialView?: 'PASSWORD' | 'EMAIL' | 'PHONE' }>({ isOpen: false });
+  const [showAccountSettingsModal, setShowAccountSettingsModal] = useState<{ isOpen: boolean, initialView?: 'PASSWORD' | 'EMAIL' | 'PHONE' | 'AVATAR' }>({ isOpen: false });
   const [prefillAmount, setPrefillAmount] = useState<string | undefined>(undefined);
   const [currentLang, setCurrentLang] = useState<Language>('EN');
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -1206,8 +1204,9 @@ export default function App() {
       setShowAboutUsModal(true);
       return;
     }
-    if (action === 'Recharge History' || action === 'Daily statement') {
-      setShowRechargeHistoryModal(true);
+    if (action === 'Recharge History' || action === 'Recharge Record' || action === 'Daily statement') {
+      setFinancialRecordInitialTab('RECHARGE');
+      setShowFinancialRecordModal(true);
       return;
     }
     if (action === 'Profile') {
@@ -1232,6 +1231,10 @@ export default function App() {
     }
     if (action === 'Update Phone') {
       setShowAccountSettingsModal({ isOpen: true, initialView: 'PHONE' });
+      return;
+    }
+    if (action === 'Change Avatar') {
+      setShowAccountSettingsModal({ isOpen: true, initialView: 'AVATAR' });
       return;
     }
     if (action === 'Logout') {
@@ -1864,6 +1867,7 @@ export default function App() {
             avatarSeed={userProfile?.avatarSeed || ''}
             createdAt={userProfile?.createdAt || ''}
             avatarUrl={userProfile?.avatarUrl || ''}
+            creditScore={userProfile?.creditScore}
           />
         );
       default:
@@ -2072,7 +2076,8 @@ export default function App() {
               onOpenHistory={() => {
                 setShowRechargeModal(false);
                 setPrefillAmount(undefined);
-                setShowRechargeHistoryModal(true);
+                setFinancialRecordInitialTab('RECHARGE');
+                setShowFinancialRecordModal(true);
               }}
             />
           </motion.div>
@@ -2133,6 +2138,10 @@ export default function App() {
               t={t}
               initialView={showAccountSettingsModal.initialView}
               onInstallApp={handleInstallApp}
+              onAvatarUpdated={(avatarUrl, avatarSeed) => {
+                setUserProfile((prev) => ({ ...(prev || {}), avatarUrl, avatarSeed }));
+                showNotification('Avatar updated!', 'success');
+              }}
             />
           </motion.div>
         )}
@@ -2144,19 +2153,6 @@ export default function App() {
               t={t}
               onContactSupport={() => {
                 setShowWithdrawHistoryModal(false);
-                setShowSupportModal(true);
-              }}
-            />
-          </motion.div>
-        )}
-        {showRechargeHistoryModal && (
-          <motion.div key="recharge-history-modal-wrapper" className="contents">
-            <RechargeHistoryModal 
-              isOpen={showRechargeHistoryModal}
-              onClose={() => setShowRechargeHistoryModal(false)}
-              t={t}
-              onContactSupport={() => {
-                setShowRechargeHistoryModal(false);
                 setShowSupportModal(true);
               }}
             />
@@ -2180,6 +2176,10 @@ export default function App() {
               currentJobLevel={currentJobLevel}
               t={t}
               initialTab={financialRecordInitialTab}
+              userPhone={userProfile?.phoneNumber || localStorage.getItem('earnova_logged_in_phone') || ''}
+              onRechargeVerified={(amount) => {
+                showNotification(`Verified! +ETB ${amount.toLocaleString()} added to your Personal Wallet.`, 'success');
+              }}
             />
           </motion.div>
         )}
@@ -4576,16 +4576,30 @@ function TaskPage({ currentLevel, onTaskAction, tasksClaimedToday, currentUser, 
                   </div>
 
                   <div className="flex-1 min-w-0 text-white space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <span className="bg-white/10 text-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md tabular-nums">
                         {tasksClaimedToday}/{taskCount}
                       </span>
-                      <span className={cn(
-                        "text-white text-[10px] font-bold px-2 py-0.5 rounded-md tabular-nums",
-                        isFeaturedClaimed ? "bg-emerald-600" : isFeaturedLocked ? "bg-slate-600" : "bg-emerald-600"
-                      )}>
-                        {isFeaturedClaimed ? 'Rated' : `+ETB ${Number(featuredBook.commission).toFixed(0)}`}
-                      </span>
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <span className={cn(
+                          "text-white text-[10px] font-bold px-2 py-0.5 rounded-md tabular-nums",
+                          isFeaturedClaimed ? "bg-emerald-600" : isFeaturedLocked ? "bg-slate-600" : "bg-emerald-600"
+                        )}>
+                          {isFeaturedClaimed
+                            ? 'Rated'
+                            : `+ETB ${Number.isInteger(Number(featuredBook.commission)) ? Number(featuredBook.commission) : Number(Number(featuredBook.commission).toFixed(2))}`}
+                        </span>
+                        <a
+                          href={`https://www.amazon.com/s?k=${encodeURIComponent(`${featuredBook.title} ${featuredBook.author}`)}&i=stripbooks`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[9px] font-black uppercase tracking-wider shadow-sm transition-colors active:scale-95 whitespace-nowrap"
+                        >
+                          <BookOpen size={10} />
+                          READ NOW
+                          <ExternalLink size={9} />
+                        </a>
+                      </div>
                     </div>
 
                     <div>
@@ -4817,7 +4831,8 @@ function ProfilePage({
   tasksClaimedToday,
   avatarSeed,
   createdAt,
-  avatarUrl
+  avatarUrl,
+  creditScore
 }: { 
   balance: { income: number, personal: number, workDeposit: number, recommended: number, teamTasks: number }, 
   currentJobLevel: JobLevel, 
@@ -4829,7 +4844,8 @@ function ProfilePage({
   tasksClaimedToday: number,
   avatarSeed?: string,
   createdAt?: string,
-  avatarUrl?: string
+  avatarUrl?: string,
+  creditScore?: number
 }) {
   const [showFeeTooltip, setShowFeeTooltip] = useState(false);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
@@ -4840,28 +4856,8 @@ function ProfilePage({
     if (avatarUrl && avatarUrl.startsWith('http')) {
       return avatarUrl;
     }
-    const presets: { [key: string]: string } = {
-      bugatti: 'https://images.unsplash.com/photo-1600706432505-1a8db0dd1d20?auto=format&fit=crop&w=150&h=150&q=80',
-      lamborghini: 'https://images.unsplash.com/photo-1621135802920-133df287f89c?auto=format&fit=crop&w=150&h=150&q=80',
-      rollsroyce: 'https://images.unsplash.com/photo-1632245889029-e406faaa34cd?auto=format&fit=crop&w=150&h=150&q=80',
-      ferrari: 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?auto=format&fit=crop&w=150&h=150&q=80',
-      gwagon: 'https://images.unsplash.com/photo-1520050206274-a1ae446fa3ca?auto=format&fit=crop&w=150&h=150&q=80',
-      privatejet1: 'https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=150&h=150&q=80',
-      privatejet2: 'https://images.unsplash.com/photo-1583608205776-bfd35f0d9f83?auto=format&fit=crop&w=150&h=150&q=80',
-      privatejet3: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=150&h=150&q=80',
-      Felix: 'https://images.unsplash.com/photo-1600706432505-1a8db0dd1d20?auto=format&fit=crop&w=150&h=150&q=80',
-      Zoey: 'https://images.unsplash.com/photo-1621135802920-133df287f89c?auto=format&fit=crop&w=150&h=150&q=80',
-      Aneka: 'https://images.unsplash.com/photo-1632245889029-e406faaa34cd?auto=format&fit=crop&w=150&h=150&q=80',
-      Jack: 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?auto=format&fit=crop&w=150&h=150&q=80',
-      Oliver: 'https://images.unsplash.com/photo-1520050206274-a1ae446fa3ca?auto=format&fit=crop&w=150&h=150&q=80',
-      Lily: 'https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=150&h=150&q=80',
-      Milo: 'https://images.unsplash.com/photo-1583608205776-bfd35f0d9f83?auto=format&fit=crop&w=150&h=150&q=80',
-      Cleo: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=150&h=150&q=80',
-    };
-    if (avatarSeed && presets[avatarSeed]) {
-      return presets[avatarSeed];
-    }
-    return presets.bugatti;
+    const seed = encodeURIComponent(avatarSeed || userPhone || fullName || 'EarnOvaMember');
+    return `https://api.dicebear.com/9.x/adventurer/svg?seed=${seed}&backgroundColor=b6e3f4`;
   };
 
   useEffect(() => {
@@ -5122,123 +5118,188 @@ function ProfilePage({
     }
   }
 
+  const displayUserId = (() => {
+    const raw = (userPhone || '').trim();
+    if (!raw || raw.startsWith('guest_')) return fullName || 'Member';
+    const stripped = raw.replace(/\s+/g, '').replace(/^\+?251/, '').replace(/^0/, '');
+    return stripped || formattedPhone || fullName || 'Member';
+  })();
+  const isRegularMember = isRegularUserLevel(currentJobLevel);
+  const displayCreditScore = creditScore !== undefined && creditScore !== null ? Number(creditScore).toFixed(1) : '9.3';
+  const identityLabel = isRegularMember ? 'General Employee' : 'Intern Member';
+
   return (
-    <div className="pb-12 space-y-6 pt-4 px-4 overflow-x-hidden">
-      {/* User Header */}
-      <div className="px-4 flex items-center justify-between mt-2">
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <div className="w-14 h-14 rounded-2xl overflow-hidden bg-gray-200 border-2 border-white shadow-lg">
+    <div className="pb-12 space-y-4 overflow-x-hidden">
+      {/* Full-Width Gradient Profile Header (reference layout, existing blue/indigo/slate palette) */}
+      <div className="relative bg-gradient-to-b from-blue-100 via-blue-50/90 to-slate-50 px-5 pt-4 pb-16">
+        {/* Top-Right Action Icons (Message w/ red dot + Settings) */}
+        <div className="flex items-center justify-end gap-2 mb-1">
+          <button
+            type="button"
+            onClick={() => handleAction('Settings')}
+            className="p-2 rounded-full text-slate-600 hover:bg-white/60 active:scale-90 transition-all"
+            aria-label="Settings"
+          >
+            <Settings size={19} />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAction('Support Messages')}
+            className="relative p-1.5 rounded-full text-slate-800 hover:bg-white/60 active:scale-90 transition-all"
+            aria-label="Messages"
+          >
+            <MessageCircle size={23} className="stroke-[1.9]" />
+            <span className="absolute top-0 right-0 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black leading-none flex items-center justify-center border border-white shadow-sm">
+              1
+            </span>
+          </button>
+        </div>
+
+        {/* Main Identity Row: Avatar | Phone + Credit + Identity | Winged Rank Crest */}
+        <div className="flex items-center gap-3.5">
+          {/* Clickable Circular Avatar */}
+          <button
+            type="button"
+            onClick={() => handleAction('Change Avatar')}
+            className="relative w-[74px] h-[74px] rounded-full shrink-0 group cursor-pointer active:scale-95 transition-transform"
+            title="Change Avatar"
+          >
+            <div className="w-full h-full rounded-full overflow-hidden bg-blue-50 border-[3px] border-white shadow-md">
               <img src={getLuxuryAvatar()} alt="Avatar" className="w-full h-full object-cover" />
             </div>
-            <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white flex items-center justify-center">
-              <CheckSquare size={8} className="text-white" />
-            </div>
+            <span className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-blue-600 text-white border-2 border-white shadow-sm flex items-center justify-center group-hover:bg-blue-700">
+              <User size={11} className="stroke-[2.5]" />
+            </span>
+          </button>
+
+          {/* Center User Details */}
+          <div className="flex-1 min-w-0 space-y-1">
+            <h2 className="text-[22px] font-extrabold text-slate-900 tracking-tight leading-none font-mono truncate">
+              {displayUserId}
+            </h2>
+            <p className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-600 leading-tight pt-0.5">
+              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-100 text-emerald-600 shrink-0">
+                <Shield size={11} className="fill-emerald-500 text-emerald-600" />
+              </span>
+              <span>
+                Credit score : <span className="text-slate-800 font-bold">{displayCreditScore}</span>
+              </span>
+            </p>
+            <p className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-600 leading-tight">
+              <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-blue-100 text-blue-600 shrink-0">
+                <User size={11} className="stroke-[2.5]" />
+              </span>
+              <span className="truncate">
+                Identity : <span className="text-slate-800 font-bold">{identityLabel}</span>
+              </span>
+            </p>
           </div>
-          <div className="space-y-0.5">
-            <h2 className="text-sm font-black text-gray-900 tracking-tight leading-none mb-1 truncate max-w-[180px]">{fullName || 'Member'}</h2>
-            <p className="text-[10px] font-black font-mono text-gray-500 tracking-tight leading-none mb-1">{formattedPhone || 'No Phone'}</p>
-            <div className="flex items-center gap-1.5 pt-0.5">
-              <div className="flex items-center gap-1 bg-emerald-100 px-2 py-0.5 rounded-full text-[8px] font-black text-emerald-600 uppercase tracking-widest">
-                <CheckSquare size={8} />
-                Status: Active
-              </div>
-              <div className="flex items-center gap-1 bg-blue-600 px-2 py-0.5 rounded-full text-[8px] font-black text-white uppercase tracking-widest">
-                <Shield size={8} />
-                {currentJobLevel}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-col items-end gap-1.5">
-          <div className="flex gap-1.5">
-            <button onClick={() => handleAction('Settings')} className="p-1.5 bg-gray-100 text-gray-400 rounded-lg active:scale-90 transition-transform">
-              <Settings size={14} />
-            </button>
+
+          {/* Right Winged Crest Rank Badge */}
+          <div className="flex flex-col items-center shrink-0 pl-1">
+            <svg width="54" height="40" viewBox="0 0 64 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" className="drop-shadow-sm">
+              {/* Left Wing */}
+              <path d="M6 12C14 14 20 18 24 23C18 23 12 22 7 18C11 24 17 28 24 30C18 32 13 31 9 28C14 34 20 36 27 36L24 17C19 14 12 12 6 12Z" fill="#2563EB" opacity="0.88" />
+              {/* Right Wing */}
+              <path d="M58 12C50 14 44 18 40 23C46 23 52 22 57 18C53 24 47 28 40 30C46 32 51 31 55 28C50 34 44 36 37 36L40 17C45 14 52 12 58 12Z" fill="#2563EB" opacity="0.88" />
+              {/* Center Shield */}
+              <path d="M32 6L43 11V24C43 32 37.5 38.5 32 42C26.5 38.5 21 32 21 24V11L32 6Z" fill="#1D4ED8" stroke="#FFFFFF" strokeWidth="2" />
+              <path d="M32 11L39 14.2V23.5C39 29.2 35.4 33.8 32 36.4C28.6 33.8 25 29.2 25 23.5V14.2L32 11Z" fill="#FFFFFF" />
+              {/* Center Gem */}
+              <path d="M32 17L36.5 23L32 30L27.5 23L32 17Z" fill="#4F46E5" />
+            </svg>
+            <span className="text-[12px] font-black text-blue-700 tracking-tight uppercase leading-none mt-0.5">
+              {currentJobLevel}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Wallets */}
-      <div className="px-4">
-        <div className="bg-white rounded-3xl p-4 shadow-sm border border-gray-100 space-y-4">
-          <div className="flex gap-2">
-            <div className="flex-1 p-3 rounded-2xl bg-blue-50 border border-blue-100 flex flex-col items-center justify-center space-y-1">
-              <p className="text-[8px] font-black text-blue-400 uppercase tracking-widest">{t('nav_income')}</p>
-              <p className="text-lg font-black text-blue-600">ETB {balance.income.toFixed(2)}</p>
+      {/* Overlapping Dual-Wallet Summary Card */}
+      <div className="px-4 -mt-11 relative z-10 space-y-3">
+        <div className="bg-white rounded-2xl shadow-md border border-slate-200/80 overflow-hidden">
+          <div className="grid grid-cols-2 items-center relative py-4 px-2">
+            {/* Income Wallet */}
+            <div className="flex flex-col items-center justify-center text-center px-2 space-y-1.5">
+              <p className="text-[12px] font-bold text-slate-900 leading-tight">{t('nav_income')}</p>
+              <p className="text-[18px] font-black text-blue-600 tabular-nums leading-none">
+                ETB {balance.income.toFixed(2)}
+              </p>
             </div>
-            <div className="flex-1 p-3 rounded-2xl bg-indigo-50 border border-indigo-100 flex flex-col items-center justify-center space-y-1">
-              <p className="text-[8px] font-black text-indigo-400 uppercase tracking-widest">{t('balance_personal')}</p>
-              <p className="text-lg font-black text-indigo-600">ETB {balance.personal.toFixed(2)}</p>
+            {/* Center Vertical Divider */}
+            <div className="absolute left-1/2 top-4 bottom-4 w-px bg-slate-200 -translate-x-1/2" aria-hidden="true" />
+            {/* Personal Wallet */}
+            <div className="flex flex-col items-center justify-center text-center px-2 space-y-1.5">
+              <p className="text-[12px] font-bold text-slate-900 leading-tight">{t('balance_personal')}</p>
+              <p className="text-[18px] font-black text-indigo-600 tabular-nums leading-none">
+                ETB {balance.personal.toFixed(2)}
+              </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="border-t border-slate-100 py-2.5 px-4 text-center">
+            <p className="text-[11px] font-semibold text-blue-600 tabular-nums">
+              Effective date: {registrationDateStr} ~ {endContractDateStr}
+            </p>
+          </div>
+        </div>
+
+        {/* Keep Recharge / Withdraw Actions with existing colors */}
+        <div className="grid grid-cols-2 gap-3">
+          <button 
+            onClick={() => handleAction('RECHARGE')}
+            className="flex items-center justify-center gap-2 bg-gray-900 text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-transform group shadow-sm"
+          >
+            <ArrowDownCircle size={18} className="text-blue-400 group-hover:scale-110 transition-transform" />
+            {t('btn_recharge')}
+          </button>
+          <div className="relative">
             <button 
-              onClick={() => handleAction('RECHARGE')}
-              className="flex items-center justify-center gap-2 bg-gray-900 text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-transform group"
+              onClick={() => handleAction('WITHDRAW')}
+              className="w-full flex items-center justify-center gap-2 bg-white border-2 border-gray-100 text-gray-900 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-transform group shadow-sm"
             >
-              <ArrowDownCircle size={18} className="text-blue-400 group-hover:scale-110 transition-transform" />
-              {t('btn_recharge')}
+              <ArrowUpCircle size={18} className="text-rose-500 group-hover:scale-110 transition-transform" />
+              {t('btn_withdraw')}
             </button>
-            <div className="relative">
-              <button 
-                onClick={() => handleAction('WITHDRAW')}
-                className="w-full flex items-center justify-center gap-2 bg-white border-2 border-gray-100 text-gray-900 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-transform group"
-              >
-                <ArrowUpCircle size={18} className="text-rose-500 group-hover:scale-110 transition-transform" />
-                {t('btn_withdraw')}
-              </button>
-              
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowFeeTooltip(!showFeeTooltip);
-                }}
-                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 hover:bg-rose-600 text-white rounded-full flex items-center justify-center border border-white shadow-md transition-all active:scale-90"
-                title="Service Fee Info"
-              >
-                <Info size={10} className="stroke-[3]" />
-              </button>
+            
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowFeeTooltip(!showFeeTooltip);
+              }}
+              className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 hover:bg-rose-600 text-white rounded-full flex items-center justify-center border border-white shadow-md transition-all active:scale-90"
+              title="Service Fee Info"
+            >
+              <Info size={10} className="stroke-[3]" />
+            </button>
 
-              {showFeeTooltip && (
-                <div className="absolute bottom-full right-0 mb-3 w-56 bg-slate-900 text-white p-3.5 rounded-2xl shadow-xl z-50 text-[10px] uppercase font-black tracking-wider leading-relaxed border border-white/10 animate-fade-in">
-                  <div className="relative">
-                    <p className="text-amber-400 mb-1 flex items-center gap-1">
-                      <ShieldAlert size={12} className="shrink-0 animate-pulse text-amber-400" />
-                      10% Withdrawal Fee
-                    </p>
-                    <p className="text-gray-300 font-medium normal-case tracking-normal leading-normal">
-                      A 10% service fee is deducted on Income Wallet withdrawals. Personal Wallet has 0% fee.
-                    </p>
-                    <button 
-                      type="button" 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setShowFeeTooltip(false);
-                      }}
-                      className="mt-2 text-rose-400 hover:text-rose-300 underline block text-[9px] font-bold text-left italic"
-                    >
-                      Got it, thanks
-                    </button>
-                    {/* Tooltip caret style pointer */}
-                    <div className="absolute top-[calc(100%+14px)] right-3 w-3 h-3 bg-slate-900 border-r border-b border-white/10 rotate-45" style={{ marginTop: '-20px' }} />
-                  </div>
+            {showFeeTooltip && (
+              <div className="absolute bottom-full right-0 mb-3 w-56 bg-slate-900 text-white p-3.5 rounded-2xl shadow-xl z-50 text-[10px] uppercase font-black tracking-wider leading-relaxed border border-white/10 animate-fade-in">
+                <div className="relative">
+                  <p className="text-amber-400 mb-1 flex items-center gap-1">
+                    <ShieldAlert size={12} className="shrink-0 animate-pulse text-amber-400" />
+                    10% Withdrawal Fee
+                  </p>
+                  <p className="text-gray-300 font-medium normal-case tracking-normal leading-normal">
+                    A 10% service fee is deducted on Income Wallet withdrawals. Personal Wallet has 0% fee.
+                  </p>
+                  <button 
+                    type="button" 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowFeeTooltip(false);
+                    }}
+                    className="mt-2 text-rose-400 hover:text-rose-300 underline block text-[9px] font-bold text-left italic"
+                  >
+                    Got it, thanks
+                  </button>
+                  <div className="absolute top-[calc(100%+14px)] right-3 w-3 h-3 bg-slate-900 border-r border-b border-white/10 rotate-45" style={{ marginTop: '-20px' }} />
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
-      </div>
-
-      <div className="px-4 text-center">
-        <p className="text-[10px] font-black uppercase text-blue-600 tracking-wider mb-1">
-          Registered on: {registrationDateStr}
-        </p>
-        <p className="text-[8px] font-black italic text-gray-400 uppercase tracking-widest leading-none">
-          Cycle: {registrationDateStr} ~ {endContractDateStr}
-        </p>
       </div>
 
       {/* Stats Grid */}
@@ -5261,45 +5322,37 @@ function ProfilePage({
         ))}
       </div>
 
-      {/* Account Settings Section */}
+      {/* Account Settings Row */}
       <div className="px-4">
-        <div className="bg-gradient-to-br from-gray-900 to-slate-800 rounded-3xl p-5 shadow-xl border border-slate-700 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-blue-500/20 rounded-xl flex items-center justify-center text-blue-400">
-                <Settings size={18} />
-              </div>
-              <h3 className="text-sm font-black text-white uppercase tracking-wider italic">Account Security</h3>
+        <button
+          type="button"
+          onClick={() => handleAction('Account Settings')}
+          className="w-full bg-gradient-to-r from-gray-900 to-slate-800 hover:from-gray-800 hover:to-slate-700 rounded-2xl px-4 py-3 shadow-md border border-slate-700 flex items-center justify-between active:scale-[0.99] transition-all cursor-pointer group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-blue-500/20 rounded-xl flex items-center justify-center text-blue-400 shrink-0">
+              <Settings size={17} />
             </div>
+            <span className="text-xs font-black text-white uppercase tracking-wider">
+              Account Settings
+            </span>
           </div>
-          
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { label: 'Password', icon: Lock, action: 'Change Password' },
-              { label: 'Email', icon: Mail, action: 'Update Email' },
-              { label: 'Phone', icon: Phone, action: 'Update Phone' },
-            ].map((item, i) => (
-              <button 
-                key={i}
-                onClick={() => handleAction(item.action)}
-                className="flex flex-col items-center justify-center py-3 px-2 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 active:scale-95 transition-all text-center group"
-              >
-                <item.icon size={16} className="text-blue-400 group-hover:scale-110 transition-transform mb-2" />
-                <span className="text-[9px] font-black text-blue-100 uppercase tracking-tighter">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+          <ChevronRight size={18} className="text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+        </button>
       </div>
 
       {/* Menu Sections */}
-      <div className="px-4 grid grid-cols-4 gap-y-3 gap-x-2">
+      <div className="px-4 grid grid-cols-3 gap-y-4 gap-x-3">
         {sections.map((section, idx) => (
-          <button key={`profile-menu-${section.label}-${idx}`} onClick={() => handleAction(section.action || section.label)} className="flex flex-col items-center gap-1.5 group cursor-pointer">
-            <div className={cn("w-10 h-10 rounded-full flex items-center justify-center shadow-sm transform transition-transform group-active:scale-90", section.bg, section.color)}>
-              <section.icon size={18} />
+          <button
+            key={`profile-menu-${section.label}-${idx}`}
+            onClick={() => handleAction(section.action || section.label)}
+            className="w-full flex flex-col items-center justify-center gap-2 py-3 px-2 rounded-2xl bg-white border border-gray-100 shadow-sm group cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className={cn("w-11 h-11 rounded-full flex items-center justify-center shadow-sm transform transition-transform group-active:scale-90", section.bg, section.color)}>
+              <section.icon size={20} />
             </div>
-            <span className="text-[8px] font-black text-gray-600 tracking-tight text-center leading-tight uppercase px-1">
+            <span className="text-[9.5px] font-black text-gray-700 tracking-tight text-center leading-tight uppercase">
               {section.label}
             </span>
           </button>
