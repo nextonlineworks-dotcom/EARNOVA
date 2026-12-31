@@ -2,6 +2,7 @@ import { Express, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { isPostgresConfigured, queryPostgres } from './postgres.js';
 
 interface VerificationDb {
   adminGateSalt?: string;
@@ -41,24 +42,29 @@ function defaultDb(): VerificationDb {
   };
 }
 
+function normalizeDb(parsed: Partial<VerificationDb> | null | undefined): VerificationDb {
+  const base = defaultDb();
+  if (!parsed || typeof parsed !== 'object') return base;
+  return {
+    ...base,
+    ...parsed,
+    generatedCodes: Array.isArray(parsed.generatedCodes) ? parsed.generatedCodes : [],
+    usedCodes: Array.isArray(parsed.usedCodes) ? parsed.usedCodes : [],
+    giftCodes: Array.isArray(parsed.giftCodes) ? parsed.giftCodes : [],
+    unlockCodes: Array.isArray(parsed.unlockCodes) ? parsed.unlockCodes : [],
+    orderCodes: Array.isArray(parsed.orderCodes) ? parsed.orderCodes : [],
+    users: Array.isArray(parsed.users) ? parsed.users : [],
+    auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+    systemConfig: parsed.systemConfig && typeof parsed.systemConfig === 'object' ? parsed.systemConfig : {},
+  };
+}
+
 function loadDb(): VerificationDb {
   try {
     const safeFile = ensureConfinedPath(DB_FILE);
     if (!fs.existsSync(safeFile)) return defaultDb();
     const raw = fs.readFileSync(safeFile, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<VerificationDb>;
-    return {
-      ...defaultDb(),
-      ...parsed,
-      generatedCodes: Array.isArray(parsed.generatedCodes) ? parsed.generatedCodes : [],
-      usedCodes: Array.isArray(parsed.usedCodes) ? parsed.usedCodes : [],
-      giftCodes: Array.isArray(parsed.giftCodes) ? parsed.giftCodes : [],
-      unlockCodes: Array.isArray(parsed.unlockCodes) ? parsed.unlockCodes : [],
-      orderCodes: Array.isArray(parsed.orderCodes) ? parsed.orderCodes : [],
-      users: Array.isArray(parsed.users) ? parsed.users : [],
-      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
-      systemConfig: parsed.systemConfig && typeof parsed.systemConfig === 'object' ? parsed.systemConfig : {},
-    };
+    return normalizeDb(JSON.parse(raw) as Partial<VerificationDb>);
   } catch {
     return defaultDb();
   }
@@ -73,6 +79,52 @@ function saveDb(db: VerificationDb): void {
   const tmpFile = ensureConfinedPath(path.join(safeDir, 'verification_db.tmp.json'));
   fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
   fs.renameSync(tmpFile, safeFile);
+}
+
+async function loadDbAsync(): Promise<VerificationDb> {
+  if (isPostgresConfigured()) {
+    const result = await queryPostgres<{ data: Partial<VerificationDb> }>(
+      'SELECT data FROM verification_state WHERE key = $1',
+      ['main']
+    );
+    if (result.rows.length > 0 && result.rows[0].data) {
+      return normalizeDb(result.rows[0].data);
+    }
+    // Seed Postgres on first read if local verification_db.json already has data
+    const seeded = loadDb();
+    await queryPostgres(
+      `INSERT INTO verification_state (key, data, updated_at)
+       VALUES ($1, $2::jsonb, $3)
+       ON CONFLICT (key) DO NOTHING`,
+      ['main', JSON.stringify(seeded), Date.now()]
+    );
+    return seeded;
+  }
+  return loadDb();
+}
+
+async function saveDbAsync(db: VerificationDb): Promise<void> {
+  if (isPostgresConfigured()) {
+    await queryPostgres(
+      `INSERT INTO verification_state (key, data, updated_at)
+       VALUES ($1, $2::jsonb, $3)
+       ON CONFLICT (key)
+       DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+      ['main', JSON.stringify(db), Date.now()]
+    );
+    return;
+  }
+  saveDb(db);
+}
+
+function wrapAsync(fn: (req: Request, res: Response) => Promise<void>) {
+  return (req: Request, res: Response) => {
+    fn(req, res).catch(() => {
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Database operation failed.' });
+      }
+    });
+  };
 }
 
 // In-memory Bearer session tokens (never stored in localStorage)
@@ -165,14 +217,14 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction): void
 
 export function registerVerificationRoutes(app: Express): void {
   // ── Admin Gate Auth ──────────────────────────────────────────────────────
-  app.get('/api/admin/gate-status', (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/admin/gate-status', wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     const hasEnvPin = Boolean(process.env.ADMIN_GATE_PIN?.trim());
     const configured = hasEnvPin || Boolean(db.adminGateHash && db.adminGateSalt);
     res.json({ configured, source: hasEnvPin ? 'env' : configured ? 'server' : 'unset' });
-  });
+  }));
 
-  app.post('/api/admin/gate-setup', (req: Request, res: Response) => {
+  app.post('/api/admin/gate-setup', wrapAsync(async (req: Request, res: Response) => {
     const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
     if (pin.length < 4 || pin.length > 64) {
       res.status(400).json({ error: 'PIN must be between 4 and 64 characters.' });
@@ -183,7 +235,7 @@ export function registerVerificationRoutes(app: Express): void {
       res.status(403).json({ error: 'Admin gate is locked by ADMIN_GATE_PIN environment variable.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     if (db.adminGateHash && db.adminGateSalt) {
       res.status(409).json({ error: 'Admin gate PIN is already configured.' });
       return;
@@ -191,18 +243,18 @@ export function registerVerificationRoutes(app: Express): void {
     const { salt, hash } = hashPinScrypt(pin);
     db.adminGateSalt = salt;
     db.adminGateHash = hash;
-    saveDb(db);
+    await saveDbAsync(db);
     const token = createSessionToken();
     res.json({ ok: true, token });
-  });
+  }));
 
-  app.post('/api/admin/gate-verify', (req: Request, res: Response) => {
+  app.post('/api/admin/gate-verify', wrapAsync(async (req: Request, res: Response) => {
     const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
     if (!pin) {
       res.status(400).json({ error: 'PIN is required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     const envPin = process.env.ADMIN_GATE_PIN?.trim();
     let valid = false;
     if (envPin) {
@@ -219,7 +271,7 @@ export function registerVerificationRoutes(app: Express): void {
     }
     const token = createSessionToken();
     res.json({ ok: true, token });
-  });
+  }));
 
   app.post('/api/admin/gate-lock', (req: Request, res: Response) => {
     const token = extractBearer(req);
@@ -228,19 +280,19 @@ export function registerVerificationRoutes(app: Express): void {
   });
 
   // ── Recharge / Withdrawal Generated Codes ────────────────────────────────
-  app.get('/api/recharge-codes/generated', requireAdminAuth, (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/recharge-codes/generated', requireAdminAuth, wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     res.json({ codes: db.generatedCodes });
-  });
+  }));
 
-  app.post('/api/recharge-codes/generated', requireAdminAuth, (req: Request, res: Response) => {
+  app.post('/api/recharge-codes/generated', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const entry = sanitizeRecord(req.body);
     const normCode = normalizeCodeKey(entry.normalizedCode || entry.code);
     if (!normCode) {
       res.status(400).json({ error: 'Code is required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     entry.normalizedCode = normCode;
     entry.id = typeof entry.id === 'string' && entry.id ? entry.id : `rc_${Date.now()}`;
     entry.createdAt = typeof entry.createdAt === 'number' ? entry.createdAt : Date.now();
@@ -248,23 +300,23 @@ export function registerVerificationRoutes(app: Express): void {
       entry,
       ...db.generatedCodes.filter((c) => normalizeCodeKey(c.normalizedCode || c.code) !== normCode),
     ].slice(0, 500);
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, entry });
-  });
+  }));
 
   // ── Used Codes (single-use registry) ─────────────────────────────────────
-  app.get('/api/recharge-codes/used', (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/recharge-codes/used', wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     res.json({ usedCodes: db.usedCodes });
-  });
+  }));
 
-  app.post('/api/recharge-codes/used', (req: Request, res: Response) => {
+  app.post('/api/recharge-codes/used', wrapAsync(async (req: Request, res: Response) => {
     const codeKey = normalizeCodeKey(req.body?.code);
     if (!codeKey || codeKey.length < 8 || codeKey.length > 20) {
       res.status(400).json({ error: 'Valid code is required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     if (db.usedCodes.includes(codeKey)) {
       res.status(409).json({ error: 'Code already used.', used: true });
       return;
@@ -276,13 +328,13 @@ export function registerVerificationRoutes(app: Express): void {
         ? { ...c, usedAt: Date.now(), usedByPhone: usedByPhone || c.usedByPhone }
         : c
     );
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, code: codeKey });
-  });
+  }));
 
   // ── Gift Codes ───────────────────────────────────────────────────────────
-  app.get('/api/gift-codes', (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/gift-codes', wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     const isAdmin = isValidSessionToken(extractBearer(_req));
     if (isAdmin) {
       res.json({ giftCodes: db.giftCodes });
@@ -299,9 +351,9 @@ export function registerVerificationRoutes(app: Express): void {
       return bound && bound === phone && g.active !== false;
     });
     res.json({ giftCodes: matching });
-  });
+  }));
 
-  app.post('/api/gift-codes', requireAdminAuth, (req: Request, res: Response) => {
+  app.post('/api/gift-codes', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const entry = sanitizeRecord(req.body);
     const code = normalizeCodeKey(entry.normalizedCode || entry.code);
     if (!code || code.length < 3) {
@@ -313,7 +365,7 @@ export function registerVerificationRoutes(app: Express): void {
       res.status(400).json({ error: 'Amount must be positive.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     entry.normalizedCode = code;
     entry.id = typeof entry.id === 'string' && entry.id ? entry.id : `gc_${Date.now()}`;
     entry.createdAt = typeof entry.createdAt === 'number' ? entry.createdAt : Date.now();
@@ -322,29 +374,29 @@ export function registerVerificationRoutes(app: Express): void {
       entry,
       ...db.giftCodes.filter((g) => normalizeCodeKey(g.normalizedCode || g.code) !== code),
     ].slice(0, 500);
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, entry });
-  });
+  }));
 
-  app.delete('/api/gift-codes/:id', requireAdminAuth, (req: Request, res: Response) => {
+  app.delete('/api/gift-codes/:id', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const target = String(req.params.id || '');
     const targetKey = normalizeCodeKey(target);
-    const db = loadDb();
+    const db = await loadDbAsync();
     db.giftCodes = db.giftCodes.filter(
       (g) => String(g.id) !== target && normalizeCodeKey(g.normalizedCode || g.code) !== targetKey
     );
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true });
-  });
+  }));
 
-  app.post('/api/gift-codes/claim', (req: Request, res: Response) => {
+  app.post('/api/gift-codes/claim', wrapAsync(async (req: Request, res: Response) => {
     const codeKey = normalizeCodeKey(req.body?.code);
     const phone = normalizePhone(req.body?.phone);
     if (!codeKey || !phone) {
       res.status(400).json({ error: 'Code and phone are required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     const idx = db.giftCodes.findIndex((g) => normalizeCodeKey(g.normalizedCode || g.code) === codeKey);
     if (idx === -1) {
       res.status(404).json({ error: 'Gift code not found.' });
@@ -373,17 +425,17 @@ export function registerVerificationRoutes(app: Express): void {
       usedCount: nextClaimed.length,
       active: nextClaimed.length < maxUses,
     };
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, amount: Number(gc.amount) || 0, entry: db.giftCodes[idx] });
-  });
+  }));
 
   // ── Unlock Codes (TL, NR, WS) ────────────────────────────────────────────
-  app.get('/api/unlock-codes', requireAdminAuth, (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/unlock-codes', requireAdminAuth, wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     res.json({ unlockCodes: db.unlockCodes });
-  });
+  }));
 
-  app.post('/api/unlock-codes/generate', requireAdminAuth, (req: Request, res: Response) => {
+  app.post('/api/unlock-codes/generate', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const entry = sanitizeRecord(req.body);
     const normCode = normalizeCodeKey(entry.normalizedCode || entry.code);
     const normPhone = normalizePhone(entry.normalizedPhone || entry.phone);
@@ -391,7 +443,7 @@ export function registerVerificationRoutes(app: Express): void {
       res.status(400).json({ error: 'Phone-bound code and phone number are required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     entry.normalizedCode = normCode;
     entry.normalizedPhone = normPhone;
     entry.id = typeof entry.id === 'string' && entry.id ? entry.id : `ul_${Date.now()}`;
@@ -400,34 +452,34 @@ export function registerVerificationRoutes(app: Express): void {
       entry,
       ...db.unlockCodes.filter((c) => normalizeCodeKey(c.normalizedCode || c.code) !== normCode),
     ].slice(0, 500);
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, entry });
-  });
+  }));
 
-  app.post('/api/unlock-codes/redeem', (req: Request, res: Response) => {
+  app.post('/api/unlock-codes/redeem', wrapAsync(async (req: Request, res: Response) => {
     const normCode = normalizeCodeKey(req.body?.code);
     if (!normCode) {
       res.status(400).json({ error: 'Code is required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     if (!db.usedCodes.includes(normCode)) {
       db.usedCodes = [normCode, ...db.usedCodes].slice(0, 5000);
     }
     db.unlockCodes = db.unlockCodes.map((c) =>
       normalizeCodeKey(c.normalizedCode || c.code) === normCode ? { ...c, usedAt: Date.now() } : c
     );
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true });
-  });
+  }));
 
   // ── Order Completion Codes (ORD) ─────────────────────────────────────────
-  app.get('/api/order-codes', requireAdminAuth, (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/order-codes', requireAdminAuth, wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     res.json({ orderCodes: db.orderCodes });
-  });
+  }));
 
-  app.post('/api/order-codes/generate', requireAdminAuth, (req: Request, res: Response) => {
+  app.post('/api/order-codes/generate', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const entry = sanitizeRecord(req.body);
     const normCode = normalizeCodeKey(entry.normalizedCode || entry.code);
     const normPhone = normalizePhone(entry.normalizedPhone || entry.phone);
@@ -435,7 +487,7 @@ export function registerVerificationRoutes(app: Express): void {
       res.status(400).json({ error: 'Phone-bound order code and phone number are required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     entry.normalizedCode = normCode;
     entry.normalizedPhone = normPhone;
     entry.id = typeof entry.id === 'string' && entry.id ? entry.id : `ord_${Date.now()}`;
@@ -444,34 +496,34 @@ export function registerVerificationRoutes(app: Express): void {
       entry,
       ...db.orderCodes.filter((c) => normalizeCodeKey(c.normalizedCode || c.code) !== normCode),
     ].slice(0, 500);
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, entry });
-  });
+  }));
 
-  app.post('/api/order-codes/redeem', (req: Request, res: Response) => {
+  app.post('/api/order-codes/redeem', wrapAsync(async (req: Request, res: Response) => {
     const normCode = normalizeCodeKey(req.body?.code);
     if (!normCode) {
       res.status(400).json({ error: 'Code is required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     if (!db.usedCodes.includes(normCode)) {
       db.usedCodes = [normCode, ...db.usedCodes].slice(0, 5000);
     }
     db.orderCodes = db.orderCodes.map((c) =>
       normalizeCodeKey(c.normalizedCode || c.code) === normCode ? { ...c, usedAt: Date.now() } : c
     );
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true });
-  });
+  }));
 
   // ── Users Sync ───────────────────────────────────────────────────────────
-  app.get('/api/users', requireAdminAuth, (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/users', requireAdminAuth, wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     res.json({ users: db.users });
-  });
+  }));
 
-  app.post('/api/users', requireAdminAuth, (req: Request, res: Response) => {
+  app.post('/api/users', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const body = sanitizeRecord(req.body, 60);
     const id = String(body.id || body.phone || '');
     if (!id) {
@@ -480,72 +532,72 @@ export function registerVerificationRoutes(app: Express): void {
     }
     // Strip raw password before storing server snapshot
     delete body.password;
-    const db = loadDb();
+    const db = await loadDbAsync();
     const idx = db.users.findIndex((u) => String(u.id) === id);
     if (idx >= 0) db.users[idx] = { ...db.users[idx], ...body, updatedAt: Date.now() };
     else db.users.unshift({ ...body, id, updatedAt: Date.now() });
     db.users = db.users.slice(0, 2000);
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true });
-  });
+  }));
 
-  app.patch('/api/users/:id', requireAdminAuth, (req: Request, res: Response) => {
+  app.patch('/api/users/:id', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const id = String(req.params.id || '');
     const patch = sanitizeRecord(req.body, 60);
     delete patch.password;
-    const db = loadDb();
+    const db = await loadDbAsync();
     const idx = db.users.findIndex((u) => String(u.id) === id);
     if (idx >= 0) {
       db.users[idx] = { ...db.users[idx], ...patch, updatedAt: Date.now() };
     } else {
       db.users.unshift({ id, ...patch, updatedAt: Date.now() });
     }
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true });
-  });
+  }));
 
-  app.delete('/api/users/:id', requireAdminAuth, (req: Request, res: Response) => {
+  app.delete('/api/users/:id', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const id = String(req.params.id || '');
-    const db = loadDb();
+    const db = await loadDbAsync();
     db.users = db.users.filter((u) => String(u.id) !== id);
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true });
-  });
+  }));
 
   // ── Audit Logs ───────────────────────────────────────────────────────────
-  app.get('/api/audit-logs', requireAdminAuth, (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/audit-logs', requireAdminAuth, wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     res.json({ logs: db.auditLogs });
-  });
+  }));
 
-  app.post('/api/audit-logs', (req: Request, res: Response) => {
+  app.post('/api/audit-logs', wrapAsync(async (req: Request, res: Response) => {
     const entry = sanitizeRecord(req.body, 20);
     if (!entry.actionType || !entry.description) {
       res.status(400).json({ error: 'actionType and description are required.' });
       return;
     }
-    const db = loadDb();
+    const db = await loadDbAsync();
     const full = {
       ...entry,
       id: typeof entry.id === 'string' && entry.id ? entry.id : `aud_${Date.now()}`,
       timestamp: typeof entry.timestamp === 'number' ? entry.timestamp : Date.now(),
     };
     db.auditLogs = [full, ...db.auditLogs].slice(0, 1000);
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, entry: full });
-  });
+  }));
 
   // ── System Config ────────────────────────────────────────────────────────
-  app.get('/api/system-config', (_req: Request, res: Response) => {
-    const db = loadDb();
+  app.get('/api/system-config', wrapAsync(async (_req: Request, res: Response) => {
+    const db = await loadDbAsync();
     res.json({ config: db.systemConfig });
-  });
+  }));
 
-  app.post('/api/system-config', requireAdminAuth, (req: Request, res: Response) => {
+  app.post('/api/system-config', requireAdminAuth, wrapAsync(async (req: Request, res: Response) => {
     const config = sanitizeRecord(req.body, 25);
-    const db = loadDb();
+    const db = await loadDbAsync();
     db.systemConfig = { ...db.systemConfig, ...config, updatedAt: Date.now() };
-    saveDb(db);
+    await saveDbAsync(db);
     res.json({ ok: true, config: db.systemConfig });
-  });
+  }));
 }

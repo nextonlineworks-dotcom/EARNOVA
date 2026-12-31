@@ -5,12 +5,26 @@
 const STORAGE_KEY = 'earnova_local_db_v1';
 const LEGACY_PROFILES_KEY = 'earnova_local_profiles';
 const LOGGED_IN_PHONE_KEY = 'earnova_logged_in_phone';
+const SERVER_SYNCED_KEY = 'earnova_pg_synced_v1';
+const STORE_POLL_INTERVAL_MS = 4000;
 
 type Listener = () => void;
 
 const listeners = new Set<Listener>();
 let memoryFallbackStore: Record<string, Record<string, any>> = {};
 let storageListenerAttached = false;
+let remoteSyncAttached = false;
+let initialSyncPromise: Promise<void> | null = null;
+let activeSyncPromise: Promise<void> | null = null;
+let hasCompletedInitialSync = false;
+
+const docWriteSeq = new Map<string, number>();
+const pendingDocWrites = new Map<string, number>();
+const docWriteQueue = new Map<string, Promise<void>>();
+
+function docKey(collectionPath: string, id: string): string {
+  return `${collectionPath}::${id}`;
+}
 
 export class Timestamp {
   seconds: number;
@@ -111,6 +125,50 @@ function serializeValue(val: any): any {
   return val;
 }
 
+// Preserves FieldValue sentinels so the server applies increments/array ops atomically in Postgres.
+function serializeForWire(val: any): any {
+  if (val === undefined) return undefined;
+  if (val === null) return null;
+  if (val instanceof Timestamp) {
+    return { __localType: 'Timestamp', ms: val.toMillis() };
+  }
+  if (val instanceof Date) {
+    return { __localType: 'Timestamp', ms: val.getTime() };
+  }
+  if (isFieldOp(val)) {
+    switch (val.__localOp) {
+      case 'increment':
+        return { __localOp: 'increment', value: val.value };
+      case 'arrayUnion':
+        return {
+          __localOp: 'arrayUnion',
+          values: (val.values || []).map((item) => serializeValue(item)).filter((item) => item !== undefined),
+        };
+      case 'arrayRemove':
+        return {
+          __localOp: 'arrayRemove',
+          values: (val.values || []).map((item) => serializeValue(item)).filter((item) => item !== undefined),
+        };
+      case 'serverTimestamp':
+        return { __localOp: 'serverTimestamp' };
+      case 'deleteField':
+        return { __localOp: 'deleteField' };
+    }
+  }
+  if (Array.isArray(val)) {
+    return val.map((item) => serializeForWire(item)).filter((item) => item !== undefined);
+  }
+  if (typeof val === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val)) {
+      const sv = serializeForWire(v);
+      if (sv !== undefined) out[k] = sv;
+    }
+    return out;
+  }
+  return val;
+}
+
 function deserializeValue(val: any): any {
   if (val === null || val === undefined) return val;
   if (Array.isArray(val)) {
@@ -172,22 +230,24 @@ function loadStore(): Record<string, Record<string, any>> {
     store = { ...memoryFallbackStore };
   }
 
-  // Merge any legacy profiles stored in earnove_local_profiles into users collection
-  try {
-    const legacyRaw = typeof localStorage !== 'undefined' ? localStorage.getItem(LEGACY_PROFILES_KEY) : null;
-    if (legacyRaw) {
-      const legacy = JSON.parse(legacyRaw);
-      if (legacy && typeof legacy === 'object') {
-        if (!store.users) store.users = {};
-        for (const [uid, profile] of Object.entries(legacy)) {
-          if (!store.users[uid] && profile && typeof profile === 'object') {
-            store.users[uid] = serializeValue(profile);
+  // Merge legacy profiles only if STORAGE_KEY had no cached data yet (avoids resurrecting deleted users)
+  if (Object.keys(store).length === 0) {
+    try {
+      const legacyRaw = typeof localStorage !== 'undefined' ? localStorage.getItem(LEGACY_PROFILES_KEY) : null;
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        if (legacy && typeof legacy === 'object') {
+          if (!store.users) store.users = {};
+          for (const [uid, profile] of Object.entries(legacy)) {
+            if (!store.users[uid] && profile && typeof profile === 'object') {
+              store.users[uid] = serializeValue(profile);
+            }
           }
         }
       }
+    } catch {
+      // Ignore malformed legacy cache
     }
-  } catch {
-    // Ignore malformed legacy cache
   }
 
   // One-time starter seed on fresh browser storage so Admin & promo codes work immediately
@@ -247,7 +307,7 @@ function loadStore(): Record<string, Record<string, any>> {
   return store;
 }
 
-function saveStore(store: Record<string, Record<string, any>>): void {
+function saveStore(store: Record<string, Record<string, any>>, notify = true): void {
   memoryFallbackStore = store;
   try {
     if (typeof localStorage !== 'undefined') {
@@ -264,7 +324,9 @@ function saveStore(store: Record<string, Record<string, any>>): void {
   } catch (err) {
     console.warn('localStorage write warning (falling back to memory):', err);
   }
-  notifyListeners();
+  if (notify) {
+    notifyListeners();
+  }
 }
 
 function notifyListeners(): void {
@@ -277,9 +339,200 @@ function notifyListeners(): void {
   });
 }
 
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 4500): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal, cache: 'no-store' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function applyServerSnapshot(serverDocs: Record<string, Record<string, any>>): void {
+  const localStore = loadStore();
+  const merged: Record<string, Record<string, any>> = {};
+
+  for (const [col, colDocs] of Object.entries(serverDocs || {})) {
+    if (!colDocs || typeof colDocs !== 'object') continue;
+    merged[col] = { ...colDocs };
+  }
+
+  // Keep local optimistic state for any document with an in-flight server mutation
+  pendingDocWrites.forEach((count, key) => {
+    if (count <= 0) return;
+    const sepIdx = key.indexOf('::');
+    if (sepIdx === -1) return;
+    const col = key.slice(0, sepIdx);
+    const id = key.slice(sepIdx + 2);
+    const localVal = localStore[col]?.[id];
+    if (localVal !== undefined) {
+      if (!merged[col]) merged[col] = {};
+      merged[col][id] = localVal;
+    } else if (merged[col] && id in merged[col]) {
+      delete merged[col][id];
+    }
+  });
+
+  if (JSON.stringify(merged) !== JSON.stringify(localStore)) {
+    saveStore(merged, true);
+  }
+}
+
+async function migrateLocalDocsIfNeeded(serverDocs: Record<string, Record<string, any>>): Promise<number> {
+  if (typeof localStorage === 'undefined') return 0;
+  try {
+    if (localStorage.getItem(SERVER_SYNCED_KEY) === '1') return 0;
+  } catch {
+    return 0;
+  }
+
+  const localStore = loadStore();
+  const missing: Record<string, Record<string, any>> = {};
+  let missingCount = 0;
+
+  for (const [col, colDocs] of Object.entries(localStore)) {
+    if (!colDocs || typeof colDocs !== 'object') continue;
+    for (const [id, data] of Object.entries(colDocs)) {
+      if (!data || typeof data !== 'object') continue;
+      if (!serverDocs[col] || !(id in serverDocs[col])) {
+        if (!missing[col]) missing[col] = {};
+        missing[col][id] = data;
+        missingCount++;
+      }
+    }
+  }
+
+  if (missingCount > 0) {
+    const res = await fetchWithTimeout(
+      '/api/store/sync-local',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docs: missing }),
+      },
+      8000
+    );
+    if (!res.ok) return 0;
+    const json = await res.json();
+    try {
+      localStorage.setItem(SERVER_SYNCED_KEY, '1');
+    } catch {}
+    return Number(json?.imported) || 0;
+  }
+
+  try {
+    localStorage.setItem(SERVER_SYNCED_KEY, '1');
+  } catch {}
+  return 0;
+}
+
+async function syncFromServer(): Promise<void> {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  if (activeSyncPromise) return activeSyncPromise;
+
+  activeSyncPromise = (async () => {
+    try {
+      const res = await fetchWithTimeout('/api/store/snapshot', { method: 'GET' }, 4500);
+      if (!res.ok) return;
+      const json = await res.json();
+      if (!json?.ok || !json?.docs || typeof json.docs !== 'object') return;
+
+      const serverDocs = json.docs as Record<string, Record<string, any>>;
+      const imported = await migrateLocalDocsIfNeeded(serverDocs);
+      if (imported > 0) {
+        const refreshed = await fetchWithTimeout('/api/store/snapshot', { method: 'GET' }, 4500);
+        if (refreshed.ok) {
+          const refreshedJson = await refreshed.json();
+          if (refreshedJson?.ok && refreshedJson?.docs && typeof refreshedJson.docs === 'object') {
+            applyServerSnapshot(refreshedJson.docs);
+            return;
+          }
+        }
+      }
+      applyServerSnapshot(serverDocs);
+    } catch {
+      // Keep local mirror active when server is temporarily unreachable
+    } finally {
+      hasCompletedInitialSync = true;
+      activeSyncPromise = null;
+    }
+  })();
+
+  return activeSyncPromise;
+}
+
+function ensureInitialSync(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  ensureRemoteSync();
+  if (hasCompletedInitialSync) return Promise.resolve();
+  if (!initialSyncPromise) {
+    initialSyncPromise = syncFromServer();
+  }
+  return initialSyncPromise;
+}
+
+function ensureRemoteSync(): void {
+  if (remoteSyncAttached || typeof window === 'undefined') return;
+  remoteSyncAttached = true;
+
+  if (!initialSyncPromise) {
+    initialSyncPromise = syncFromServer();
+  }
+
+  window.setInterval(() => {
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      void syncFromServer();
+    }
+  }, STORE_POLL_INTERVAL_MS);
+
+  window.addEventListener('focus', () => {
+    void syncFromServer();
+  });
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromServer();
+      }
+    });
+  }
+}
+
+function enqueueRemoteMutation(
+  collectionPath: string,
+  id: string,
+  seq: number,
+  task: () => Promise<void>
+): void {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  const key = docKey(collectionPath, id);
+  pendingDocWrites.set(key, (pendingDocWrites.get(key) || 0) + 1);
+
+  const prev = docWriteQueue.get(key) || Promise.resolve();
+  const next = prev
+    .catch(() => {})
+    .then(task)
+    .catch(() => {})
+    .finally(() => {
+      const remaining = (pendingDocWrites.get(key) || 1) - 1;
+      if (remaining <= 0) {
+        pendingDocWrites.delete(key);
+      } else {
+        pendingDocWrites.set(key, remaining);
+      }
+      if (docWriteSeq.get(key) === seq && remaining <= 0) {
+        docWriteQueue.delete(key);
+      }
+    });
+
+  docWriteQueue.set(key, next);
+}
+
 function ensureStorageListener(): void {
   if (storageListenerAttached || typeof window === 'undefined') return;
   storageListenerAttached = true;
+  ensureRemoteSync();
   window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEY || e.key === LEGACY_PROFILES_KEY) {
       notifyListeners();
@@ -629,17 +882,88 @@ function buildQuerySnapshot(target: CollectionReference | Query) {
 }
 
 export async function getDoc(ref: DocumentReference) {
+  await ensureInitialSync();
   const store = loadStore();
   const raw = store[ref.collectionPath]?.[ref.id];
   return makeDocSnapshot(ref, raw);
 }
 
 export async function getDocFromServer(ref: DocumentReference) {
+  await ensureInitialSync();
+  if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+    const key = docKey(ref.collectionPath, ref.id);
+    if (!pendingDocWrites.get(key)) {
+      try {
+        const params = new URLSearchParams({ collection: ref.collectionPath, id: ref.id });
+        const res = await fetchWithTimeout(`/api/store/doc?${params.toString()}`, { method: 'GET' }, 4000);
+        if (res.ok) {
+          const json = await res.json();
+          const store = loadStore();
+          if (json?.exists && json?.data && typeof json.data === 'object') {
+            if (!store[ref.collectionPath]) store[ref.collectionPath] = {};
+            if (JSON.stringify(store[ref.collectionPath][ref.id]) !== JSON.stringify(json.data)) {
+              store[ref.collectionPath][ref.id] = json.data;
+              saveStore(store, true);
+            }
+            return makeDocSnapshot(ref, json.data);
+          }
+          if (json?.exists === false) {
+            if (store[ref.collectionPath] && ref.id in store[ref.collectionPath]) {
+              delete store[ref.collectionPath][ref.id];
+              saveStore(store, true);
+            }
+            return makeDocSnapshot(ref, undefined);
+          }
+        }
+      } catch {
+        // Fallback to synced mirror
+      }
+    }
+  }
   return getDoc(ref);
 }
 
 export async function getDocs(target: CollectionReference | Query) {
+  await ensureInitialSync();
   return buildQuerySnapshot(target);
+}
+
+function pushRemoteSet(
+  collectionPath: string,
+  id: string,
+  wirePayload: Record<string, any>,
+  merge: boolean
+): void {
+  const key = docKey(collectionPath, id);
+  const seq = (docWriteSeq.get(key) || 0) + 1;
+  docWriteSeq.set(key, seq);
+
+  enqueueRemoteMutation(collectionPath, id, seq, async () => {
+    const res = await fetchWithTimeout(
+      '/api/store/set',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          collection: collectionPath,
+          id,
+          data: wirePayload,
+          merge,
+        }),
+      },
+      6000
+    );
+    if (!res.ok) return;
+    const json = await res.json();
+    if (json?.ok && json?.data && typeof json.data === 'object' && docWriteSeq.get(key) === seq) {
+      const latest = loadStore();
+      if (!latest[collectionPath]) latest[collectionPath] = {};
+      if (JSON.stringify(latest[collectionPath][id]) !== JSON.stringify(json.data)) {
+        latest[collectionPath][id] = json.data;
+        saveStore(latest, true);
+      }
+    }
+  });
 }
 
 export async function setDoc(
@@ -647,13 +971,16 @@ export async function setDoc(
   data: Record<string, any>,
   options?: { merge?: boolean }
 ): Promise<void> {
+  const merge = Boolean(options?.merge);
+  const wirePayload = serializeForWire(data) || {};
   const store = loadStore();
   if (!store[ref.collectionPath]) store[ref.collectionPath] = {};
-  const existing = options?.merge ? store[ref.collectionPath][ref.id] || {} : {};
-  store[ref.collectionPath][ref.id] = options?.merge
+  const existing = merge ? store[ref.collectionPath][ref.id] || {} : {};
+  store[ref.collectionPath][ref.id] = merge
     ? deepMerge(existing, data)
     : deepMerge({}, data);
   saveStore(store);
+  pushRemoteSet(ref.collectionPath, ref.id, wirePayload, merge);
 }
 
 export async function addDoc(
@@ -670,11 +997,13 @@ export async function updateDoc(
   ref: DocumentReference,
   data: Record<string, any>
 ): Promise<void> {
+  const wirePayload = serializeForWire(data) || {};
   const store = loadStore();
   if (!store[ref.collectionPath]) store[ref.collectionPath] = {};
   const existing = store[ref.collectionPath][ref.id] || {};
   store[ref.collectionPath][ref.id] = deepMerge(existing, data);
   saveStore(store);
+  pushRemoteSet(ref.collectionPath, ref.id, wirePayload, true);
 }
 
 export async function deleteDoc(ref: DocumentReference): Promise<void> {
@@ -683,6 +1012,21 @@ export async function deleteDoc(ref: DocumentReference): Promise<void> {
     delete store[ref.collectionPath][ref.id];
     saveStore(store);
   }
+  const key = docKey(ref.collectionPath, ref.id);
+  const seq = (docWriteSeq.get(key) || 0) + 1;
+  docWriteSeq.set(key, seq);
+
+  enqueueRemoteMutation(ref.collectionPath, ref.id, seq, async () => {
+    await fetchWithTimeout(
+      '/api/store/delete',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collection: ref.collectionPath, id: ref.id }),
+      },
+      6000
+    );
+  });
 }
 
 export function onSnapshot(

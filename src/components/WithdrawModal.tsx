@@ -1,16 +1,30 @@
 import { useState, FormEvent, useEffect } from 'react';
 import WebApp from '@twa-dev/sdk';
 import { motion } from 'motion/react';
-import { X, ArrowDownCircle, Wallet, CreditCard, Landmark, Check, Lock, Eye, EyeOff } from 'lucide-react';
+import { X, ArrowDownCircle, Wallet, CreditCard, Landmark, Check, Lock, Eye, EyeOff, Copy, Clock, Headset, ShieldCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { db, auth, getUserDocId } from '../lib/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import {
+  WithdrawalOrderData,
+  formatCountdownMMSS,
+  formatWithdrawalOrderMessage,
+  generateWithdrawalOrderCode,
+} from '../utils/verificationEngine';
+
+export interface WithdrawResult {
+  ok: boolean;
+  orderCode?: string;
+  orderRef?: string;
+  expiryUnix?: number;
+  orderData?: WithdrawalOrderData;
+}
 
 interface WithdrawModalProps {
   incomeBalance: number;
   personalBalance: number;
   onClose: () => void;
-  onWithdraw: (amount: number, wallet: 'INCOME' | 'PERSONAL', details: any, keepOpen?: boolean) => Promise<boolean> | boolean | void;
+  onWithdraw: (amount: number, wallet: 'INCOME' | 'PERSONAL', details: any, keepOpen?: boolean) => Promise<boolean | WithdrawResult> | boolean | void;
   t: any;
   currentLang?: 'EN' | 'AM' | 'OR' | 'SO';
   currentJobLevel?: string;
@@ -35,6 +49,9 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
   // Sequential wizard steps: REGISTER -> CHOOSE_WALLET -> CHOOSE_ACCOUNT -> INPUT_PASSWORD -> SUCCESS
   const [step, setStep] = useState<'REGISTER' | 'CHOOSE_WALLET' | 'CHOOSE_ACCOUNT' | 'INPUT_PASSWORD' | 'SUCCESS'>('REGISTER');
   const [isSaving, setIsSaving] = useState(false);
+  const [orderInfo, setOrderInfo] = useState<{ code: string; ref: string; expiryUnix: number; data: WithdrawalOrderData } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [copiedType, setCopiedType] = useState<'code' | 'msg' | null>(null);
 
   // Load existing registered bank details
   useEffect(() => {
@@ -162,23 +179,57 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
 
     setFormError(null);
     WebApp.HapticFeedback.notificationOccurred('success');
-    const ok = await onWithdraw(withdrawAmount, wallet, { bankName, accountName, accountNumber }, true);
-    if (ok === false) {
+    const res = await onWithdraw(withdrawAmount, wallet, { bankName, accountName, accountNumber }, true);
+    if (res === false) {
       return;
     }
-    if (onOpenHistory) {
-      onOpenHistory();
+    if (res && typeof res === 'object' && res.orderCode && res.orderData && res.expiryUnix) {
+      setOrderInfo({
+        code: res.orderCode,
+        ref: res.orderRef || res.orderData.ref,
+        expiryUnix: res.expiryUnix,
+        data: res.orderData,
+      });
     } else {
-      setStep('SUCCESS');
+      const phoneFallback = auth.currentUser?.phoneNumber || getUserDocId() || '';
+      const gen = generateWithdrawalOrderCode({
+        phone: phoneFallback,
+        fullName: accountName,
+        bankName,
+        accountNumber,
+        wallet,
+        amount: withdrawAmount,
+        feeAmount,
+        netAmount: finalAmount,
+      });
+      setOrderInfo({ code: gen.code, ref: gen.ref, expiryUnix: gen.expiryUnix, data: gen.data });
     }
+    setNowMs(Date.now());
+    setStep('SUCCESS');
   };
 
-  // Fallback redirect if rendered on SUCCESS step without immediate navigation
+  // Live 1-second countdown for the 30-minute withdrawal order code
   useEffect(() => {
-    if (step !== 'SUCCESS') return;
-    onClose();
-    if (onOpenHistory) onOpenHistory();
-  }, [step, onClose, onOpenHistory]);
+    if (step !== 'SUCCESS' || !orderInfo) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [step, orderInfo]);
+
+  const copyText = async (text: string, kind: 'code' | 'msg') => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = text;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setCopiedType(kind);
+    WebApp.HapticFeedback.notificationOccurred('success');
+    setTimeout(() => setCopiedType(null), 2000);
+  };
 
   return (
     <motion.div 
@@ -681,37 +732,116 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
               </div>
             </form>
           ) : (
-            <div key="withdraw-step-success" className="py-12 flex flex-col items-center justify-center text-center space-y-6 px-6">
-              <div className="w-20 h-20 bg-rose-100 rounded-full flex items-center justify-center text-rose-600">
-                <Check size={40} className="stroke-[3]" />
+            <div key="withdraw-step-success" className="py-6 flex flex-col items-center text-center space-y-4 px-5">
+              <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600">
+                <Check size={28} className="stroke-[3]" />
               </div>
-              <div className="space-y-2">
-                <h3 className="text-xl font-black text-gray-900 uppercase">
-                  {currentLang === 'AM' ? 'በተሳካ ሁኔታ ተጠናቋል' : 'Request Successful'}
+              <div className="space-y-1">
+                <h3 className="text-lg font-black text-gray-900 uppercase">
+                  Send Order Code to Support
                 </h3>
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest px-8 leading-relaxed">
-                  {currentLang === 'AM' 
-                    ? `የ ${withdrawAmount.toFixed(2)} ETB ማውጫ ጥያቄ ከ ${wallet} ቦርሳ ወደ ${bankName} አካውንትዎ በተሳካ ሁኔታ ተጀምሯል።`
-                    : `Withdrawal of ETB ${withdrawAmount.toFixed(2)} from ${wallet} wallet to your ${bankName} account has been initiated.`
-                  }
-                </p>
-                {wallet === 'INCOME' && (
-                  <p className="text-[10px] font-black text-emerald-600 uppercase">
-                    Net Amount after 10% fee: ETB {finalAmount.toFixed(2)}
-                  </p>
-                )}
-                <p className="text-[10px] font-bold text-blue-600 pt-1">
-                  Redirecting to Withdrawal History in 3 seconds...
+                <p className="text-[11px] font-bold text-slate-500 leading-relaxed">
+                  Send this order code to Customer Service. They will reply with your <strong>10-minute verification code</strong> to enter in Withdrawal Record.
                 </p>
               </div>
-              <button 
+
+              {orderInfo && (() => {
+                const isExpired = Math.floor(nowMs / 1000) > orderInfo.expiryUnix;
+                const countdown = formatCountdownMMSS(orderInfo.expiryUnix, nowMs);
+                const fullMsg = formatWithdrawalOrderMessage(orderInfo.data, orderInfo.code);
+                return (
+                  <div className="w-full space-y-3 text-left">
+                    <div className={cn(
+                      "px-3.5 py-2 rounded-xl border flex items-center justify-between text-[11px] font-black",
+                      isExpired
+                        ? "bg-rose-50 border-rose-200 text-rose-700"
+                        : "bg-amber-50 border-amber-200 text-amber-800"
+                    )}>
+                      <span className="flex items-center gap-1.5 uppercase">
+                        <Clock size={14} />
+                        {isExpired ? 'Order Code Expired' : 'Order Code Expires In'}
+                      </span>
+                      <span className="font-mono text-sm tabular-nums">{isExpired ? '00:00' : countdown}</span>
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-1.5 text-[11px]">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500 font-bold uppercase text-[9px]">Full Name</span>
+                        <span className="font-black text-slate-900 truncate">{orderInfo.data.fullName || 'N/A'}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500 font-bold uppercase text-[9px]">Bank</span>
+                        <span className="font-black text-slate-900">{orderInfo.data.bankName || 'N/A'}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500 font-bold uppercase text-[9px]">Account Number</span>
+                        <span className="font-mono font-black text-blue-700">{orderInfo.data.accountNumber || 'N/A'}</span>
+                      </div>
+                      <div className="flex justify-between gap-2 pt-1.5 border-t border-slate-200">
+                        <span className="text-slate-500 font-bold uppercase text-[9px]">Gross Amount</span>
+                        <span className="font-black text-slate-900">ETB {orderInfo.data.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500 font-bold uppercase text-[9px]">Fee ({orderInfo.data.wallet === 'INCOME' ? '10%' : '0%'})</span>
+                        <span className="font-black text-rose-600">-ETB {orderInfo.data.feeAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-900 font-black uppercase text-[10px]">Net After Fee</span>
+                        <span className="font-black text-emerald-700">ETB {orderInfo.data.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500 font-bold uppercase text-[9px]">Order Ref</span>
+                        <span className="font-mono font-bold text-slate-700">{orderInfo.ref}</span>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-900 rounded-2xl p-3 space-y-2">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-amber-300">
+                        Withdrawal Order Code (Valid 30 Min)
+                      </p>
+                      <p className="font-mono text-[10px] text-white break-all bg-white/10 p-2.5 rounded-xl border border-white/10 leading-relaxed select-all">
+                        {orderInfo.code}
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={isExpired}
+                          onClick={() => copyText(orderInfo.code, 'code')}
+                          className="flex-1 py-2.5 px-3 bg-white/15 hover:bg-white/25 disabled:opacity-40 text-white rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          {copiedType === 'code' ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedType === 'code' ? 'Copied!' : 'Copy Code'}
+                        </button>
+                        {onContactSupport && (
+                          <button
+                            type="button"
+                            disabled={isExpired}
+                            onClick={() => {
+                              copyText(fullMsg, 'msg');
+                              onContactSupport();
+                            }}
+                            className="flex-[1.3] py-2.5 px-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Headset size={13} />
+                            Send to Customer Service
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <button
+                type="button"
                 onClick={() => {
                   onClose();
                   if (onOpenHistory) onOpenHistory();
                 }}
-                className="w-full bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+                className="w-full bg-gray-900 text-white py-3.5 rounded-2xl font-black text-xs uppercase shadow-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                View Withdrawal History Now
+                <ShieldCheck size={15} />
+                Open Withdrawal Record to Verify
               </button>
             </div>
           )}

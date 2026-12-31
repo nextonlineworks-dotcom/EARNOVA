@@ -916,10 +916,10 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfigData = {
     Intern: 0,
     JOB1: 800,
     JOB2: 2500,
-    JOB3: 5000,
-    JOB4: 10000,
-    JOB5: 17500,
-    JOB6: 35000,
+    JOB3: 6500,
+    JOB4: 17500,
+    JOB5: 32000,
+    JOB6: 67000,
     JOB7: 90000,
     JOB8: 150000,
     JOB9: 500000,
@@ -984,6 +984,7 @@ export function formatExpiryDateTime(expiryUnix?: number): string {
 }
 
 export const EXPIRY_PRESETS = [
+  { label: '10 min', minutes: 10 },
   { label: '30 min', minutes: 30 },
   { label: '1 hr', minutes: 60 },
   { label: '24 hr', minutes: 1440 },
@@ -998,3 +999,417 @@ export function createRandomGiftCode(prefix: string = 'EO'): string {
   }
   return `${prefix}${body}`;
 }
+
+// ============================================================================
+// Family 3: Withdrawal Order Codes (WD-ORD-<b64url>.<mac12>) — 30-min TTL
+// ============================================================================
+
+const WITHDRAW_ORDER_SALT = 'EARNOVA_WD_ORDER_V1_2026';
+export const WITHDRAW_ORDER_PREFIX = 'W-';
+export const WITHDRAW_ORDER_LEGACY_PREFIX = 'WD-ORD-';
+export const WITHDRAW_ORDER_TTL_SECONDS = 30 * 60; // 30 minutes
+export const WITHDRAW_VERIFY_TTL_MINUTES = 10; // 10 minutes
+
+const BANK_TO_SHORT: Record<string, string> = {
+  CBE: 'C',
+  AWASH: 'A',
+  DASHEN: 'D',
+  TELEBIRR: 'T',
+};
+
+const SHORT_TO_BANK: Record<string, string> = {
+  C: 'CBE',
+  A: 'Awash',
+  D: 'Dashen',
+  T: 'Telebirr',
+};
+
+function encodeAccountCompact(acct: string): string {
+  const clean = String(acct || '').replace(/\|/g, '').trim();
+  if (/^[1-9]\d{5,23}$/.test(clean)) {
+    try {
+      return `~${BigInt(clean).toString(36).toUpperCase()}`;
+    } catch {
+      return clean.slice(0, 40);
+    }
+  }
+  return clean.slice(0, 40);
+}
+
+function decodeAccountCompact(raw: string): string {
+  const val = String(raw || '').trim();
+  if (val.startsWith('~')) {
+    try {
+      const body = val.slice(1).toLowerCase();
+      let num = 0n;
+      for (const ch of body) {
+        const digit = parseInt(ch, 36);
+        if (Number.isNaN(digit)) return val;
+        num = num * 36n + BigInt(digit);
+      }
+      return num.toString(10);
+    } catch {
+      return val;
+    }
+  }
+  return val;
+}
+
+function encodePhoneCompact(normPhone: string): string {
+  if (/^\d+$/.test(normPhone) && normPhone.length >= 6) {
+    try {
+      return BigInt(normPhone).toString(36).toUpperCase();
+    } catch {
+      return normPhone;
+    }
+  }
+  return normPhone;
+}
+
+function decodePhoneCompact(raw: string): string {
+  const val = String(raw || '').trim().toLowerCase();
+  if (/^[0-9a-z]+$/.test(val) && /[a-z]/.test(val)) {
+    try {
+      let num = 0n;
+      for (const ch of val) {
+        const digit = parseInt(ch, 36);
+        if (Number.isNaN(digit)) return raw;
+        num = num * 36n + BigInt(digit);
+      }
+      return num.toString(10);
+    } catch {
+      return raw;
+    }
+  }
+  return normalizePhoneDigits(raw);
+}
+
+function encodeUtf8Base64Url(input: string): string {
+  const bytes = utf8Bytes(input);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const b64 = typeof btoa === 'function' ? btoa(binary) : Buffer.from(bytes).toString('base64');
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeUtf8Base64Url(b64url: string): string {
+  const normalized = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (normalized.length % 4)) % 4;
+  const padded = normalized + '='.repeat(padLen);
+  if (typeof atob === 'function') {
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    if (typeof TextDecoder !== 'undefined') {
+      return new TextDecoder().decode(bytes);
+    }
+    return binary;
+  }
+  return Buffer.from(padded, 'base64').toString('utf8');
+}
+
+export interface GenerateWithdrawalOrderCodeParams {
+  phone: string;
+  fullName: string;
+  bankName: string;
+  accountNumber: string;
+  wallet: 'INCOME' | 'PERSONAL';
+  amount: number;
+  feeAmount?: number;
+  netAmount?: number;
+  ref?: string;
+  nowMs?: number;
+  ttlSeconds?: number;
+}
+
+export interface WithdrawalOrderData {
+  phone: string;
+  normalizedPhone: string;
+  fullName: string;
+  bankName: string;
+  accountNumber: string;
+  wallet: 'INCOME' | 'PERSONAL';
+  amount: number;
+  feeAmount: number;
+  netAmount: number;
+  ref: string;
+  issuedAtUnix: number;
+  expiryUnix: number;
+}
+
+export interface GenerateWithdrawalOrderCodeResult {
+  code: string;
+  ref: string;
+  expiryUnix: number;
+  expiresAtMs: number;
+  data: WithdrawalOrderData;
+}
+
+export function generateWithdrawalOrderCode(
+  params: GenerateWithdrawalOrderCodeParams
+): GenerateWithdrawalOrderCodeResult {
+  const normPhone = normalizePhoneDigits(params.phone);
+  const displayPhone = formatPhoneDisplay(params.phone) || normPhone;
+  const wallet = params.wallet === 'PERSONAL' ? 'PERSONAL' : 'INCOME';
+  const amount = Math.round((Number(params.amount) || 0) * 100) / 100;
+  if (amount <= 0) {
+    throw new Error('Withdrawal amount must be greater than zero.');
+  }
+  const feeRate = wallet === 'INCOME' ? 0.1 : 0;
+  const feeAmount =
+    params.feeAmount !== undefined
+      ? Math.round(Number(params.feeAmount) * 100) / 100
+      : Math.round(amount * feeRate * 100) / 100;
+  const netAmount =
+    params.netAmount !== undefined
+      ? Math.round(Number(params.netAmount) * 100) / 100
+      : Math.round((amount - feeAmount) * 100) / 100;
+
+  const nowSec = Math.floor((params.nowMs ?? Date.now()) / 1000);
+  const ttlSec = Math.max(60, Math.floor(params.ttlSeconds ?? WITHDRAW_ORDER_TTL_SECONDS));
+  const expiryUnix = nowSec + ttlSec;
+
+  const randSuffix = Math.floor(Math.random() * 1679616)
+    .toString(36)
+    .toUpperCase()
+    .padStart(4, '0');
+  const ref = normalizePaymentRef(params.ref) || `WD${String(nowSec).slice(-4)}${randSuffix}`;
+
+  const cleanName = String(params.fullName || '').replace(/\|/g, ' ').trim().slice(0, 60);
+  const cleanBank = String(params.bankName || '').replace(/\|/g, ' ').trim().slice(0, 32);
+  const cleanAcct = String(params.accountNumber || '').replace(/\|/g, '').trim().slice(0, 40);
+
+  const bankShort = BANK_TO_SHORT[cleanBank.toUpperCase()] || cleanBank;
+  const acctCompact = encodeAccountCompact(cleanAcct);
+  const phoneCompact = encodePhoneCompact(normPhone);
+  const walletFlag = wallet === 'PERSONAL' ? 'P' : 'I';
+  const amountCents36 = Math.round(amount * 100).toString(36).toUpperCase();
+  const expOffset36 = Math.max(0, expiryUnix - FIXED_EPOCH_SECONDS).toString(36).toUpperCase();
+
+  const packed = [
+    cleanName,
+    acctCompact,
+    bankShort,
+    phoneCompact,
+    walletFlag,
+    amountCents36,
+    expOffset36,
+    ref,
+  ].join('|');
+
+  const payloadB64 = encodeUtf8Base64Url(packed);
+  const macHex = sha256Hex(`${payloadB64}:${WITHDRAW_ORDER_SALT}`);
+  const mac = (BigInt('0x' + macHex.slice(0, 12)) % (36n ** 6n))
+    .toString(36)
+    .toUpperCase()
+    .padStart(6, '0');
+  const code = `${WITHDRAW_ORDER_PREFIX}${payloadB64}.${mac}`;
+
+  return {
+    code,
+    ref,
+    expiryUnix,
+    expiresAtMs: expiryUnix * 1000,
+    data: {
+      phone: displayPhone,
+      normalizedPhone: normPhone,
+      fullName: cleanName,
+      bankName: cleanBank,
+      accountNumber: cleanAcct,
+      wallet,
+      amount,
+      feeAmount,
+      netAmount,
+      ref,
+      issuedAtUnix: nowSec,
+      expiryUnix,
+    },
+  };
+}
+
+export function extractWithdrawalOrderCode(rawText: string | undefined | null): string | null {
+  if (!rawText) return null;
+  const str = String(rawText);
+  // Check new compact W-<payload>.<mac6> first
+  const compactMatch = str.match(/\bW-([A-Za-z0-9\-_]+)\.([0-9A-Za-z]{6})\b/);
+  if (compactMatch) {
+    return `${WITHDRAW_ORDER_PREFIX}${compactMatch[1]}.${compactMatch[2].toUpperCase()}`;
+  }
+  // Backward compatibility: legacy WD-ORD-<payload>.<mac12>
+  const legacyMatch = str.match(/WD-ORD-([A-Za-z0-9\-_]+)\.([0-9A-Fa-f]{12})/);
+  if (legacyMatch) {
+    return `${WITHDRAW_ORDER_LEGACY_PREFIX}${legacyMatch[1]}.${legacyMatch[2].toUpperCase()}`;
+  }
+  return null;
+}
+
+export interface VerifyWithdrawalOrderCodeResult {
+  valid: boolean;
+  expired?: boolean;
+  errorType?: 'FORMAT' | 'SIGNATURE' | 'EXPIRED';
+  reason?: string;
+  code?: string;
+  data?: WithdrawalOrderData;
+}
+
+export function verifyWithdrawalOrderCode(
+  rawInput: string,
+  nowMs: number = Date.now()
+): VerifyWithdrawalOrderCodeResult {
+  const extracted = extractWithdrawalOrderCode(rawInput);
+  if (!extracted) {
+    return {
+      valid: false,
+      errorType: 'FORMAT',
+      reason: 'Could not find a valid withdrawal order code (W-... or WD-ORD-...).',
+    };
+  }
+
+  let data: WithdrawalOrderData;
+
+  if (extracted.startsWith(WITHDRAW_ORDER_LEGACY_PREFIX)) {
+    const body = extracted.slice(WITHDRAW_ORDER_LEGACY_PREFIX.length);
+    const dotIdx = body.lastIndexOf('.');
+    if (dotIdx <= 0) {
+      return { valid: false, errorType: 'FORMAT', reason: 'Malformed withdrawal order code.' };
+    }
+    const payloadB64 = body.slice(0, dotIdx);
+    const mac = body.slice(dotIdx + 1).toUpperCase();
+    const expectedMac = sha256Hex(`${payloadB64}:${WITHDRAW_ORDER_SALT}`).slice(0, 12).toUpperCase();
+    if (mac !== expectedMac) {
+      return {
+        valid: false,
+        errorType: 'SIGNATURE',
+        reason: 'Order code signature is invalid or was modified.',
+      };
+    }
+    let parsed: any;
+    try {
+      parsed = JSON.parse(decodeUtf8Base64Url(payloadB64));
+    } catch {
+      return { valid: false, errorType: 'FORMAT', reason: 'Unable to read order code data.' };
+    }
+    const wallet: 'INCOME' | 'PERSONAL' = parsed.w === 'P' ? 'PERSONAL' : 'INCOME';
+    const amount = Number(parsed.a) || 0;
+    const feeAmount = Number(parsed.f) || 0;
+    const netAmount = Number(parsed.n) || Math.round((amount - feeAmount) * 100) / 100;
+    const normPhone = normalizePhoneDigits(String(parsed.p || ''));
+    data = {
+      phone: formatPhoneDisplay(normPhone) || String(parsed.p || ''),
+      normalizedPhone: normPhone,
+      fullName: String(parsed.fn || '').trim(),
+      bankName: String(parsed.bn || '').trim(),
+      accountNumber: String(parsed.ac || '').trim(),
+      wallet,
+      amount,
+      feeAmount,
+      netAmount,
+      ref: normalizePaymentRef(String(parsed.r || '')),
+      issuedAtUnix: Number(parsed.i) || 0,
+      expiryUnix: Number(parsed.e) || 0,
+    };
+  } else {
+    const body = extracted.slice(WITHDRAW_ORDER_PREFIX.length);
+    const dotIdx = body.lastIndexOf('.');
+    if (dotIdx <= 0) {
+      return { valid: false, errorType: 'FORMAT', reason: 'Malformed withdrawal order code.' };
+    }
+    const payloadB64 = body.slice(0, dotIdx);
+    const mac = body.slice(dotIdx + 1).toUpperCase();
+    const macHex = sha256Hex(`${payloadB64}:${WITHDRAW_ORDER_SALT}`);
+    const expectedMac = (BigInt('0x' + macHex.slice(0, 12)) % (36n ** 6n))
+      .toString(36)
+      .toUpperCase()
+      .padStart(6, '0');
+    if (mac !== expectedMac) {
+      return {
+        valid: false,
+        errorType: 'SIGNATURE',
+        reason: 'Order code signature is invalid or was modified.',
+      };
+    }
+
+    let decodedStr: string;
+    try {
+      decodedStr = decodeUtf8Base64Url(payloadB64);
+    } catch {
+      return { valid: false, errorType: 'FORMAT', reason: 'Unable to read order code data.' };
+    }
+    const parts = decodedStr.split('|');
+    if (parts.length < 8) {
+      return { valid: false, errorType: 'FORMAT', reason: 'Incomplete withdrawal order code.' };
+    }
+    const [fullName, acctCompact, bankShort, phoneCompact, walletFlag, amountCents36, expOffset36, refRaw] = parts;
+    const wallet: 'INCOME' | 'PERSONAL' = walletFlag === 'P' ? 'PERSONAL' : 'INCOME';
+    const amount = Math.round(parseInt(amountCents36, 36)) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { valid: false, errorType: 'FORMAT', reason: 'Invalid withdrawal amount in code.' };
+    }
+    const feeAmount = Math.round(amount * (wallet === 'INCOME' ? 0.1 : 0) * 100) / 100;
+    const netAmount = Math.round((amount - feeAmount) * 100) / 100;
+    const expOffset = parseInt(expOffset36, 36);
+    const expiryUnix = Number.isFinite(expOffset) && expOffset >= 0 ? FIXED_EPOCH_SECONDS + expOffset : 0;
+    const normPhone = decodePhoneCompact(phoneCompact);
+    data = {
+      phone: formatPhoneDisplay(normPhone) || normPhone,
+      normalizedPhone: normPhone,
+      fullName: String(fullName || '').trim(),
+      bankName: SHORT_TO_BANK[String(bankShort || '').toUpperCase()] || String(bankShort || '').trim(),
+      accountNumber: decodeAccountCompact(acctCompact),
+      wallet,
+      amount,
+      feeAmount,
+      netAmount,
+      ref: normalizePaymentRef(refRaw),
+      issuedAtUnix: expiryUnix > WITHDRAW_ORDER_TTL_SECONDS ? expiryUnix - WITHDRAW_ORDER_TTL_SECONDS : 0,
+      expiryUnix,
+    };
+  }
+
+  const nowSec = Math.floor(nowMs / 1000);
+  if (!data.expiryUnix || nowSec > data.expiryUnix) {
+    return {
+      valid: false,
+      expired: true,
+      errorType: 'EXPIRED',
+      reason: 'This withdrawal order code expired (30-minute limit exceeded). Ask the user to resend a fresh code.',
+      code: extracted,
+      data,
+    };
+  }
+
+  return {
+    valid: true,
+    code: extracted,
+    data,
+  };
+}
+
+export function formatWithdrawalOrderMessage(data: WithdrawalOrderData, code: string): string {
+  return [
+    'WITHDRAWAL ORDER REQUEST',
+    `Order Ref: ${data.ref}`,
+    `Full Name: ${data.fullName || 'N/A'}`,
+    `Phone: ${data.phone || 'N/A'}`,
+    `Bank: ${data.bankName || 'N/A'}`,
+    `Account Number: ${data.accountNumber || 'N/A'}`,
+    `Gross Amount: ETB ${data.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    `Fee (${data.wallet === 'INCOME' ? '10%' : '0%'}): -ETB ${data.feeAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    `Net Payout: ETB ${data.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    `Valid For: 30 minutes`,
+    '',
+    `Order Code: ${code}`,
+  ].join('\n');
+}
+
+export function formatCountdownMMSS(expiryUnix: number, nowMs: number = Date.now()): string {
+  const diffSec = Math.max(0, expiryUnix - Math.floor(nowMs / 1000));
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+

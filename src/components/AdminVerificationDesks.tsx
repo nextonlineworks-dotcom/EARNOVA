@@ -42,8 +42,11 @@ import {
   ReceivingBankAccount,
   SystemConfigData,
   UnlockPrefix,
+  VerifyWithdrawalOrderCodeResult,
+  WITHDRAW_VERIFY_TTL_MINUTES,
   appendAuditLog,
   createRandomGiftCode,
+  formatCountdownMMSS,
   formatExpiryDateTime,
   formatExpiryRemaining,
   formatPhoneDisplay,
@@ -69,6 +72,7 @@ import {
   saveUnlockCode,
   setLocalAdminGateHash,
   sha256Pin,
+  verifyWithdrawalOrderCode,
 } from '../utils/verificationEngine';
 import {
   deleteGiftCodeRemote,
@@ -468,61 +472,97 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
   const [phone, setPhone] = useState('');
   const [amount, setAmount] = useState('');
   const [ref, setRef] = useState('');
-  const [expiryMinutes, setExpiryMinutes] = useState<number>(1440);
+  const [expiryMinutes, setExpiryMinutes] = useState<number>(
+    kind === 'withdrawal' ? WITHDRAW_VERIFY_TTL_MINUTES : 1440
+  );
   const [latestCode, setLatestCode] = useState<GeneratedCodeEntry | null>(null);
   const [error, setError] = useState('');
+  const [orderInput, setOrderInput] = useState('');
+  const [decodedOrder, setDecodedOrder] = useState<VerifyWithdrawalOrderCodeResult | null>(null);
+  const [tickMs, setTickMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (kind !== 'withdrawal') return;
+    const t = setInterval(() => setTickMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [kind]);
 
   useEffect(() => {
     if (prefill) {
       setPhone(prefill.phone || '');
       setAmount(prefill.amount || '');
       setRef(prefill.ref || '');
+      if (kind === 'withdrawal') {
+        setExpiryMinutes(WITHDRAW_VERIFY_TTL_MINUTES);
+      }
       setError('');
     }
-  }, [prefill]);
+  }, [prefill, kind]);
 
   const numericAmount = Number(amount) || 0;
   const taxPreview = kind === 'withdrawal' ? Math.round(numericAmount * 0.1) : 0;
+
+  const handleDecodeOrder = (rawValue?: string) => {
+    const text = rawValue !== undefined ? rawValue : orderInput;
+    if (!text.trim()) {
+      setDecodedOrder(null);
+      return;
+    }
+    const res = verifyWithdrawalOrderCode(text, Date.now());
+    setDecodedOrder(res);
+    if (res.valid && res.data) {
+      setPhone(res.data.phone);
+      setAmount(String(res.data.amount));
+      setRef(res.data.ref);
+      setExpiryMinutes(WITHDRAW_VERIFY_TTL_MINUTES);
+      setError('');
+    }
+  };
+
+  const issueVerifyCode = (targetPhone: string, targetAmount: number, targetRef: string, ttlMin: number) => {
+    const signed = generateSignedAmountCode({
+      phone: targetPhone,
+      amount: targetAmount,
+      ref: targetRef,
+      expiryMinutes: ttlMin,
+    });
+    const displayPhone = formatPhoneDisplay(targetPhone);
+    const entry: GeneratedCodeEntry = {
+      id: `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      code: signed.code,
+      normalizedCode: signed.normalizedCode,
+      kind,
+      phone: displayPhone,
+      normalizedPhone: signed.normalizedPhone,
+      amount: signed.roundedAmount,
+      taxAmount: kind === 'withdrawal' ? Math.round(signed.roundedAmount * 0.1) : undefined,
+      ref: targetRef.trim().toUpperCase(),
+      normalizedRef: signed.normalizedRef,
+      expiryUnix: signed.expiryUnix,
+      expiryMinutesSinceEpoch: signed.expiryMinutesSinceEpoch,
+      createdAt: Date.now(),
+      txId: prefill?.txId,
+    };
+    saveCodeToLedger(entry);
+    recordUsedPhone(displayPhone);
+    syncGeneratedCode(entry).catch(() => {});
+    const audit = appendAuditLog({
+      phone: displayPhone,
+      actionType: kind === 'recharge' ? 'RECHARGE_CODE_GENERATED' : 'WITHDRAW_RELEASE_CODE_GENERATED',
+      description: `Signed ${kind} code ${entry.code} (${ttlMin}m expiry) for ETB ${entry.amount} (Ref: ${entry.ref})`,
+      metadata: { code: entry.code, amount: entry.amount, ref: entry.ref, expiryMinutes: ttlMin },
+    });
+    syncAuditLog(audit).catch(() => {});
+    setLatestCode(entry);
+    onCodeGenerated(entry);
+  };
 
   const handleGenerate = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      const signed = generateSignedAmountCode({
-        phone,
-        amount: numericAmount,
-        ref,
-        expiryMinutes,
-      });
-      const displayPhone = formatPhoneDisplay(phone);
-      const entry: GeneratedCodeEntry = {
-        id: `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        code: signed.code,
-        normalizedCode: signed.normalizedCode,
-        kind,
-        phone: displayPhone,
-        normalizedPhone: signed.normalizedPhone,
-        amount: signed.roundedAmount,
-        taxAmount: kind === 'withdrawal' ? Math.round(signed.roundedAmount * 0.1) : undefined,
-        ref: ref.trim().toUpperCase(),
-        normalizedRef: signed.normalizedRef,
-        expiryUnix: signed.expiryUnix,
-        expiryMinutesSinceEpoch: signed.expiryMinutesSinceEpoch,
-        createdAt: Date.now(),
-        txId: prefill?.txId,
-      };
-      saveCodeToLedger(entry);
-      recordUsedPhone(displayPhone);
-      syncGeneratedCode(entry).catch(() => {});
-      const audit = appendAuditLog({
-        phone: displayPhone,
-        actionType: kind === 'recharge' ? 'RECHARGE_CODE_GENERATED' : 'WITHDRAW_RELEASE_CODE_GENERATED',
-        description: `Signed ${kind} code ${entry.code} for ETB ${entry.amount} (Ref: ${entry.ref})`,
-        metadata: { code: entry.code, amount: entry.amount, ref: entry.ref },
-      });
-      syncAuditLog(audit).catch(() => {});
-      setLatestCode(entry);
-      onCodeGenerated(entry);
+      const effectiveTtl = kind === 'withdrawal' ? WITHDRAW_VERIFY_TTL_MINUTES : expiryMinutes;
+      issueVerifyCode(phone, numericAmount, ref, effectiveTtl);
     } catch (err: any) {
       setError(err?.message || 'Failed to generate verification code.');
     }
@@ -530,15 +570,158 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
 
   return (
     <div className="space-y-4">
+      {kind === 'withdrawal' && (
+        <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Search className="w-4 h-4 text-amber-400" />
+              <h3 className="text-xs font-black uppercase tracking-wider text-white">
+                Verify User Withdrawal Order Code (30 Min)
+              </h3>
+            </div>
+            <span className="text-[10px] font-bold text-amber-300">Auto-fills 10m Verify</span>
+          </div>
+
+          <textarea
+            value={orderInput}
+            onChange={(e) => {
+              setOrderInput(e.target.value);
+              if (e.target.value.includes('W-') || e.target.value.includes('WD-ORD-')) {
+                handleDecodeOrder(e.target.value);
+              }
+            }}
+            rows={2}
+            placeholder="Paste user's W-... order code or full message from Customer Service chat"
+            className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-[11px] font-mono text-white outline-none focus:border-amber-500"
+          />
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => handleDecodeOrder()}
+              className="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase cursor-pointer"
+            >
+              Decode & Verify Order Code
+            </button>
+            {orderInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderInput('');
+                  setDecodedOrder(null);
+                }}
+                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-xs font-bold cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {decodedOrder && decodedOrder.data && (() => {
+            const d = decodedOrder.data;
+            const liveExpired = Math.floor(tickMs / 1000) > d.expiryUnix;
+            const validNow = decodedOrder.valid && !liveExpired;
+            return (
+              <div
+                className={`p-3.5 rounded-xl border space-y-2.5 ${
+                  validNow
+                    ? 'bg-emerald-500/10 border-emerald-500/30'
+                    : 'bg-rose-500/10 border-rose-500/30'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[10px] font-black uppercase tracking-wider ${
+                      validNow ? 'text-emerald-300' : 'text-rose-300'
+                    }`}
+                  >
+                    {validNow ? 'Valid Withdrawal Order' : 'Order Expired (30 Min Limit)'}
+                  </span>
+                  <span className="font-mono text-[11px] font-black text-white">
+                    {validNow ? `${formatCountdownMMSS(d.expiryUnix, tickMs)} left` : 'EXPIRED'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <span className="text-[9px] text-slate-400 uppercase block">Full Name</span>
+                    <span className="font-black text-white">{d.fullName || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 uppercase block">Phone</span>
+                    <span className="font-mono font-bold text-slate-200">{d.phone || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 uppercase block">Bank</span>
+                    <span className="font-bold text-amber-300">{d.bankName || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 uppercase block">Order Ref</span>
+                    <span className="font-mono font-bold text-white">{d.ref}</span>
+                  </div>
+                  <div className="col-span-2 p-2.5 rounded-lg bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[9px] text-slate-400 uppercase block">Account Number</span>
+                      <span className="font-mono text-sm font-black text-amber-300">{d.accountNumber || 'N/A'}</span>
+                    </div>
+                    {d.accountNumber && <CopyChip text={d.accountNumber} label="Copy Account" />}
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 uppercase block">Gross Withdrawal</span>
+                    <span className="font-bold text-white">ETB {d.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 uppercase block">Fee ({d.wallet === 'INCOME' ? '10%' : '0%'})</span>
+                    <span className="font-bold text-rose-300">-ETB {d.feeAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="col-span-2 pt-1.5 border-t border-white/10 flex items-center justify-between">
+                    <span className="text-[10px] font-black text-slate-200 uppercase">Net Payout (After Fee)</span>
+                    <span className="font-mono text-sm font-black text-emerald-300">
+                      ETB {d.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                {validNow && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      try {
+                        issueVerifyCode(d.phone, d.amount, d.ref, WITHDRAW_VERIFY_TTL_MINUTES);
+                      } catch (err: any) {
+                        setError(err?.message || 'Failed to generate 10-min verify code.');
+                      }
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Key className="w-3.5 h-3.5" />
+                    Generate 10-Min Verify Code for This Order
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
+          {decodedOrder && !decodedOrder.data && (
+            <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">
+              {decodedOrder.reason || 'Invalid withdrawal order code.'}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <Key className={`w-4 h-4 ${kind === 'recharge' ? 'text-emerald-400' : 'text-amber-400'}`} />
             <h3 className="text-sm font-black text-white">
-              {kind === 'recharge' ? 'Recharge Code Generator' : 'Withdrawal Release Code Generator'}
+              {kind === 'recharge' ? 'Recharge Code Generator' : 'Withdrawal Verify Code Generator (10 Min)'}
             </h3>
           </div>
-          <span className="text-[10px] font-bold text-slate-400">SHA-256 + Base36</span>
+          <span className="text-[10px] font-bold text-slate-400">
+            {kind === 'withdrawal' ? '10-Min TTL' : 'SHA-256 + Base36'}
+          </span>
         </div>
 
         <form onSubmit={handleGenerate} className="space-y-3">
@@ -570,36 +753,44 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
               <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
                 Expiry Time
               </label>
-              <select
-                value={expiryMinutes}
-                onChange={(e) => setExpiryMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-blue-500"
-              >
-                {EXPIRY_PRESETS.map((p) => (
-                  <option key={p.minutes} value={p.minutes}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+              {kind === 'withdrawal' ? (
+                <div className="w-full px-3 py-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs font-black text-amber-300">
+                  10 minutes (Fixed)
+                </div>
+              ) : (
+                <select
+                  value={expiryMinutes}
+                  onChange={(e) => setExpiryMinutes(Number(e.target.value))}
+                  className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-blue-500"
+                >
+                  {EXPIRY_PRESETS.map((p) => (
+                    <option key={p.minutes} value={p.minutes}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
           {kind === 'withdrawal' && numericAmount > 0 && (
             <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between text-xs">
-              <span className="text-amber-200 font-bold">Calculated 10% Tax</span>
-              <span className="font-black text-amber-300">ETB {taxPreview.toLocaleString()}</span>
+              <span className="text-amber-200 font-bold">10% Fee / Net Payout</span>
+              <span className="font-black text-amber-300">
+                -{taxPreview.toLocaleString()} / ETB {(numericAmount - taxPreview).toLocaleString()}
+              </span>
             </div>
           )}
 
           <div>
             <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
-              {kind === 'recharge' ? 'Payment Reference / FT Code' : 'Tax Payment FT Code'}
+              {kind === 'recharge' ? 'Payment Reference / FT Code' : 'Withdrawal Order Ref'}
             </label>
             <input
               type="text"
               value={ref}
               onChange={(e) => setRef(e.target.value.toUpperCase())}
-              placeholder="e.g. FT2612345678"
+              placeholder={kind === 'recharge' ? 'e.g. FT2612345678' : 'e.g. WD1234AB9Z'}
               className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-mono font-bold text-white outline-none focus:border-blue-500"
             />
           </div>

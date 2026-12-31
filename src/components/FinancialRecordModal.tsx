@@ -4,7 +4,6 @@ import {
   X, 
   TrendingUp, 
   TrendingDown, 
-  Wallet,
   ArrowUpRight,
   ArrowDownRight,
   Clock,
@@ -14,19 +13,24 @@ import {
   History,
   Gift,
   Percent,
-  Users,
-  ArrowLeft,
   ShieldCheck,
   ChevronDown,
-  Loader2
+  Loader2,
+  Copy,
+  Check,
+  RefreshCw,
+  Headset
 } from 'lucide-react';
 import { db, auth, getUserDocId } from '../lib/firebase';
 import { collection, query, where, getDocs, limit, doc, updateDoc, setDoc, getDoc, increment } from 'firebase/firestore';
 import { cn } from '../lib/utils';
 import WebApp from '@twa-dev/sdk';
-import { JOBS, JobLevel } from '../constants';
+import { JobLevel } from '../constants';
 import {
   appendAuditLog,
+  formatCountdownMMSS,
+  formatWithdrawalOrderMessage,
+  generateWithdrawalOrderCode,
   getUsedCodes,
   markCodeUsed,
   markLedgerCodeUsed,
@@ -46,32 +50,109 @@ interface FinancialRecordModalProps {
   };
   currentJobLevel: JobLevel;
   t: any;
-  initialTab?: 'RECHARGE' | 'WITHDRAW' | 'BONUS' | 'COMMISSION' | null;
+  initialTab?: 'ALL' | 'RECHARGE' | 'WITHDRAW' | 'BONUS' | 'COMMISSION' | null;
   userPhone?: string;
   onRechargeVerified?: (amount: number) => void;
+  onContactSupport?: () => void;
 }
 
 export function FinancialRecordModal({
   isOpen,
   onClose,
-  balance,
   currentJobLevel,
   initialTab = null,
   userPhone: propUserPhone,
   onRechargeVerified,
+  onContactSupport,
 }: FinancialRecordModalProps) {
-  const [activeTab, setActiveTab] = useState<'RECHARGE' | 'WITHDRAW' | 'BONUS' | 'COMMISSION' | null>(initialTab);
+  const [activeTab, setActiveTab] = useState<'ALL' | 'RECHARGE' | 'WITHDRAW' | 'BONUS' | 'COMMISSION'>(initialTab || 'ALL');
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [codeInputs, setCodeInputs] = useState<Record<string, string>>({});
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [codeFeedback, setCodeFeedback] = useState<Record<string, { ok: boolean; msg: string }>>({});
   const [resolvedPhone, setResolvedPhone] = useState<string>(propUserPhone || '');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isOpen]);
+
+  const copyToClipboard = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = text;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    setCopiedId(key);
+    WebApp.HapticFeedback.notificationOccurred('success');
+    setTimeout(() => setCopiedId((curr) => (curr === key ? null : curr)), 1800);
+  };
+
+  const handleRegenerateWithdrawalOrder = async (item: any) => {
+    const uid = getUserDocId();
+    const phone = resolvedPhone || item.userPhone || auth.currentUser?.phoneNumber || item.userId || uid;
+    const wallet: 'INCOME' | 'PERSONAL' = String(item.wallet || '').toUpperCase() === 'PERSONAL' ? 'PERSONAL' : 'INCOME';
+    const amount = Number(item.amount) || 0;
+    const feeRate = wallet === 'INCOME' ? 0.1 : 0;
+    const feeAmount = item.feeAmount !== undefined ? Number(item.feeAmount) : Math.round(amount * feeRate * 100) / 100;
+    const netAmount = item.netAmount !== undefined ? Number(item.netAmount) : Math.round((amount - feeAmount) * 100) / 100;
+    const gen = generateWithdrawalOrderCode({
+      phone,
+      fullName: item.accountName || 'Member',
+      bankName: item.bankName || item.method || 'CBE',
+      accountNumber: item.accountNumber || '',
+      wallet,
+      amount,
+      feeAmount,
+      netAmount,
+      ref: item.orderRef || undefined,
+    });
+    try {
+      await updateDoc(doc(db, 'withdrawals', item.id), {
+        orderCode: gen.code,
+        orderRef: gen.ref,
+        orderExpiryUnix: gen.expiryUnix,
+        orderExpiresAtMs: gen.expiresAtMs,
+        feeAmount,
+        netAmount,
+      });
+    } catch {}
+    setWithdrawals((prev) =>
+      prev.map((w) =>
+        w.id === item.id
+          ? {
+              ...w,
+              orderCode: gen.code,
+              orderRef: gen.ref,
+              orderExpiryUnix: gen.expiryUnix,
+              orderExpiresAtMs: gen.expiresAtMs,
+              feeAmount,
+              netAmount,
+            }
+          : w
+      )
+    );
+    setCodeFeedback((prev) => ({
+      ...prev,
+      [item.id]: { ok: true, msg: 'New 30-minute order code generated! Send it to Customer Service.' },
+    }));
+    WebApp.HapticFeedback.notificationOccurred('success');
+  };
 
   useEffect(() => {
     if (isOpen) {
-      setActiveTab(initialTab);
+      setActiveTab(initialTab || 'ALL');
       setExpandedItemId(null);
       setCodeFeedback({});
+      setNowMs(Date.now());
     }
   }, [isOpen, initialTab]);
 
@@ -101,10 +182,8 @@ export function FinancialRecordModal({
   const [bonuses, setBonuses] = useState<any[]>([]);
   const [ownCommissions, setOwnCommissions] = useState<any[]>([]);
   const [teamCommissions, setTeamCommissions] = useState<any[]>([]);
-  const [commissionSubTab, setCommissionSubTab] = useState<'ALL' | 'DAILY' | 'TEAM' | 'REFERRAL'>('ALL');
+  const [commissionSubTab, setCommissionSubTab] = useState<'ALL' | 'DAILY' | 'REFERRAL'>('ALL');
   const [loading, setLoading] = useState(true);
-
-  const totalBalance = balance.income + balance.personal + balance.workDeposit;
 
   const isPendingStatus = (st?: string) => {
     const s = String(st || 'pending').toLowerCase();
@@ -261,7 +340,11 @@ export function FinancialRecordModal({
     }
 
     const refToVerify =
-      item.taxFtCode || item.taxReference || item.transactionId || `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
+      item.orderRef ||
+      item.taxFtCode ||
+      item.taxReference ||
+      item.transactionId ||
+      `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
     const res = verifySignedAmountCode({
       code: rawCode,
       phone: phoneToVerify,
@@ -444,16 +527,6 @@ export function FinancialRecordModal({
     }
   }, [isOpen]);
 
-  const barData = [
-    { name: 'Mon', recharge: 450, withdraw: 200 },
-    { name: 'Tue', recharge: 600, withdraw: 150 },
-    { name: 'Wed', recharge: 300, withdraw: 400 },
-    { name: 'Thu', recharge: 800, withdraw: 100 },
-    { name: 'Fri', recharge: 550, withdraw: 250 },
-    { name: 'Sat', recharge: 400, withdraw: 50 },
-    { name: 'Sun', recharge: 700, withdraw: 120 },
-  ];
-
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'approved':
@@ -497,38 +570,25 @@ export function FinancialRecordModal({
           className="relative w-full max-w-lg bg-gray-50 rounded-t-[32px] sm:rounded-3xl overflow-hidden shadow-2xl h-[92vh] flex flex-col"
         >
           {/* Header */}
-          <div className="p-6 border-b border-gray-100 bg-white flex items-center justify-between flex-shrink-0">
+          <div className="p-5 border-b border-gray-100 bg-white flex items-center justify-between flex-shrink-0">
             <div className="flex items-center gap-3">
-              {activeTab !== null ? (
-                <button
-                  onClick={() => {
-                    setActiveTab(null);
-                    WebApp.HapticFeedback.impactOccurred('light');
-                  }}
-                  className="w-10 h-10 bg-gray-100 hover:bg-gray-200 active:scale-90 rounded-xl flex items-center justify-center text-gray-700 transition-all border border-gray-200/50 animate-fade-in"
-                  title="Back to Overview"
-                >
-                  <ArrowLeft size={18} />
-                </button>
-              ) : (
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-emerald-50 text-emerald-600">
-                  <History size={20} />
-                </div>
-              )}
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-emerald-50 text-emerald-600">
+                <History size={20} />
+              </div>
               <div>
                 <h3 className="text-lg font-black italic tracking-tighter uppercase leading-none">
+                  {activeTab === 'ALL' && 'Financial Record'}
                   {activeTab === 'RECHARGE' && 'Recharge Record'}
                   {activeTab === 'WITHDRAW' && 'Withdrawal Record'}
                   {activeTab === 'BONUS' && 'Bonus Record'}
                   {activeTab === 'COMMISSION' && 'Commission Record'}
-                  {activeTab === null && 'Financial Record'}
                 </h3>
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">
+                <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest mt-1">
+                  {activeTab === 'ALL' && 'Transaction History'}
                   {activeTab === 'RECHARGE' && 'Your Deposit Logs'}
                   {activeTab === 'WITHDRAW' && 'Your Cash-Out Logs'}
                   {activeTab === 'BONUS' && 'Your Earned Bonuses'}
-                  {activeTab === 'COMMISSION' && 'Your Team & Task Profits'}
-                  {activeTab === null && 'Transaction History'}
+                  {activeTab === 'COMMISSION' && 'Your Task & Referral Profits'}
                 </p>
               </div>
             </div>
@@ -537,190 +597,55 @@ export function FinancialRecordModal({
                 WebApp.HapticFeedback.impactOccurred('light');
                 onClose();
               }}
-              className="w-10 h-10 bg-gray-50 border border-gray-100 rounded-xl flex items-center justify-center text-gray-400 active:scale-90 transition-transform"
+              className="w-10 h-10 bg-slate-100 border border-slate-300 rounded-xl flex items-center justify-center text-slate-900 hover:bg-slate-200 active:scale-90 transition-all"
+              aria-label="Close"
             >
               <X size={20} />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-6 no-scrollbar pb-10">
+          {/* 5 Horizontal Filter Buttons */}
+          <div className="px-4 pt-3 pb-2.5 bg-white border-b border-slate-200 flex-shrink-0">
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-2xl overflow-x-auto no-scrollbar">
+              {[
+                { id: 'ALL', label: 'All', activeClass: 'bg-slate-900 border-slate-900 text-white shadow-sm' },
+                { id: 'RECHARGE', label: 'Recharge', activeClass: 'bg-indigo-700 border-indigo-700 text-white shadow-sm' },
+                { id: 'WITHDRAW', label: 'Withdraw', activeClass: 'bg-rose-700 border-rose-700 text-white shadow-sm' },
+                { id: 'BONUS', label: 'Bonus', activeClass: 'bg-amber-700 border-amber-700 text-white shadow-sm' },
+                { id: 'COMMISSION', label: 'Commission', activeClass: 'bg-emerald-700 border-emerald-700 text-white shadow-sm' },
+              ].map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id as any);
+                      setExpandedItemId(null);
+                      WebApp.HapticFeedback.impactOccurred('light');
+                    }}
+                    className={cn(
+                      "flex-1 shrink-0 whitespace-nowrap py-2.5 px-2.5 rounded-xl text-[9.5px] font-black uppercase tracking-tight transition-all active:scale-95 text-center border",
+                      isActive
+                        ? tab.activeClass
+                        : "bg-white border-slate-300 text-slate-900 hover:bg-slate-50"
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            {/* Summary Card - Only visible in overview */}
-            {activeTab === null && (
-              <div className="bg-gray-900 rounded-[32px] p-6 text-white relative overflow-hidden shadow-xl shadow-gray-200">
-                 <div className="absolute top-[-20%] right-[-10%] w-40 h-40 bg-blue-600/20 blur-[60px] rounded-full" />
-                 <div className="relative z-10">
-                   <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em] mb-2">Portfolio Value</p>
-                   <h2 className="text-4xl font-black italic tracking-tighter mb-6 flex items-baseline gap-2">
-                     <span className="text-sm font-bold opacity-60">ETB</span>
-                     {totalBalance.toLocaleString()}
-                   </h2>
-                   <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-white/5 border border-white/10 rounded-2xl p-3">
-                         <p className="text-[8px] font-bold text-emerald-400 uppercase tracking-widest mb-1 flex items-center gap-1">
-                           <TrendingUp size={8} /> Income
-                         </p>
-                         <p className="text-sm font-black italic tracking-tighter text-white">ETB {balance.income.toLocaleString()}</p>
-                      </div>
-                      <div className="bg-white/5 border border-white/10 rounded-2xl p-3">
-                         <p className="text-[8px] font-bold text-blue-400 uppercase tracking-widest mb-1 flex items-center gap-1">
-                           <Wallet size={8} /> Work Wallet
-                         </p>
-                         <p className="text-sm font-black italic tracking-tighter text-white">ETB {balance.workDeposit.toLocaleString()}</p>
-                      </div>
-                   </div>
-                 </div>
-              </div>
-            )}
-
-            {/* Active Signed Job Contracts */}
-            {activeTab === null && (
-              <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-[10px] font-black text-gray-450 uppercase tracking-widest leading-none mb-1 text-gray-400">Signed Level Contracts</h4>
-                    <p className="text-xs font-black text-gray-900 uppercase italic tracking-tight">Active Work Authorization</p>
-                  </div>
-                  {currentJobLevel !== JobLevel.INTERN ? (
-                    <div className="bg-emerald-50 text-emerald-600 px-3 py-1 border border-emerald-100 rounded-full text-[8.5px] font-black uppercase tracking-widest animate-pulse flex items-center gap-1">
-                      <CheckCircle2 size={10} className="text-emerald-500" /> Authorized
-                    </div>
-                  ) : (
-                    <div className="bg-blue-50 text-blue-600 px-3 py-1 border border-blue-100 rounded-full text-[8.5px] font-black uppercase tracking-widest">
-                      Temporary
-                    </div>
-                  )}
-                </div>
-
-                {(() => {
-                  const activeJob = JOBS.find(j => j.level === currentJobLevel);
-                  if (!activeJob) return null;
-
-                  return (
-                    <div className="bg-gray-50/50 hover:bg-gray-50/80 border border-gray-100 p-4 rounded-2xl flex items-center justify-between transition-colors">
-                      <div className="flex items-center gap-3">
-                        <div className={cn(
-                          "w-11 h-11 rounded-2xl flex items-center justify-center font-black italic text-sm tracking-tighter border shadow-sm",
-                          activeJob.bgColor,
-                          activeJob.color,
-                          "border-current/10"
-                        )}>
-                          {activeJob.level === JobLevel.INTERN ? 'INT' : activeJob.level}
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-black text-gray-800 uppercase tracking-tight leading-none mb-1">
-                            {activeJob.level === JobLevel.INTERN ? 'Free Intern Period' : `${activeJob.level} Active Contract`}
-                          </p>
-                          <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">
-                            Tasks: {activeJob.dailyTasks} • Rate: {activeJob.eachOrder} ETB/order
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest mb-1">Signed Deposit</p>
-                        <p className="text-sm font-black text-gray-950 font-mono">
-                          ETB {activeJob.deposit.toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* Show other potential upgrades signed / tracked if available */}
-                {currentJobLevel !== JobLevel.INTERN && (
-                  <div className="pt-2 border-t border-dashed border-gray-100">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest leading-relaxed">
-                      * Upgrading to higher job levels will fully transfer and refund your current ETB {JOBS.find(j => j.level === currentJobLevel)?.deposit.toLocaleString()} deposit back to your Personal Wallet automatically.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-             {/* 2x2 Grid Tab Switcher - Only visible in overview */}
-             {activeTab === null && (
-               <div className="grid grid-cols-2 gap-3">
-                   <button 
-                     onClick={() => {
-                       setActiveTab('RECHARGE');
-                       WebApp.HapticFeedback.impactOccurred('light');
-                     }}
-                     className="py-5 bg-white border border-gray-100 rounded-3xl flex flex-col items-center justify-center gap-2.5 active:scale-95 transition-all shadow-sm hover:bg-gray-50/50"
-                   >
-                     <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center">
-                       <ArrowUpRight size={18} />
-                     </div>
-                     <span className="text-[10px] font-black uppercase tracking-wider text-gray-800">Recharge Record</span>
-                   </button>
-
-                   <button 
-                     onClick={() => {
-                       setActiveTab('WITHDRAW');
-                       WebApp.HapticFeedback.impactOccurred('light');
-                     }}
-                     className="py-5 bg-white border border-gray-100 rounded-3xl flex flex-col items-center justify-center gap-2.5 active:scale-95 transition-all shadow-sm hover:bg-gray-50/50"
-                   >
-                     <div className="w-10 h-10 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center">
-                       <ArrowDownRight size={18} />
-                     </div>
-                     <span className="text-[10px] font-black uppercase tracking-wider text-gray-800">Withdrawal Record</span>
-                   </button>
-
-                   <button 
-                     onClick={() => {
-                       setActiveTab('BONUS');
-                       WebApp.HapticFeedback.impactOccurred('light');
-                     }}
-                     className="py-5 bg-white border border-gray-100 rounded-3xl flex flex-col items-center justify-center gap-2.5 active:scale-95 transition-all shadow-sm hover:bg-gray-50/50"
-                   >
-                     <div className="w-10 h-10 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center">
-                       <Gift size={18} />
-                     </div>
-                     <span className="text-[10px] font-black uppercase tracking-wider text-gray-800">Bonus Record</span>
-                   </button>
-
-                   <button 
-                     onClick={() => {
-                       setActiveTab('COMMISSION');
-                       WebApp.HapticFeedback.impactOccurred('light');
-                     }}
-                     className="py-5 bg-white border border-gray-100 rounded-3xl flex flex-col items-center justify-center gap-2.5 active:scale-95 transition-all shadow-sm hover:bg-gray-50/50"
-                   >
-                     <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center">
-                       <Percent size={18} />
-                     </div>
-                     <span className="text-[10px] font-black uppercase tracking-wider text-gray-800">Commission Record</span>
-                   </button>
-               </div>
-             )}
-
-            {/* Total Record Stats box - only in expanded screen */}
-            {activeTab !== null && (
-              <div className="flex items-center justify-between bg-white px-4 py-3.5 rounded-2xl border border-gray-100/80 shadow-sm flex-shrink-0 animate-fade-in">
-                <span className="text-[9px] font-black uppercase tracking-widest text-gray-400">Total Recorded Logs</span>
-                <span className={cn(
-                  "text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full border",
-                  activeTab === 'RECHARGE' && "text-indigo-600 bg-indigo-50 border-indigo-100",
-                  activeTab === 'WITHDRAW' && "text-rose-600 bg-rose-50 border-rose-100",
-                  activeTab === 'BONUS' && "text-amber-600 bg-amber-50 border-amber-100",
-                  activeTab === 'COMMISSION' && "text-emerald-600 bg-emerald-50 border-emerald-100"
-                )}>
-                  {activeTab === 'RECHARGE' && `${recharges.length} Deposits`}
-                  {activeTab === 'WITHDRAW' && `${withdrawals.length} Cashouts`}
-                  {activeTab === 'BONUS' && `${bonuses.length || 1} Bonuses`}
-                  {activeTab === 'COMMISSION' && `${ownCommissions.length + teamCommissions.length || 4} Profits`}
-                </span>
-              </div>
-            )}
-
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar pb-10">
             {/* Transactions / Income Lists */}
-            <div className={cn("space-y-3 flex-1 overflow-y-auto pr-1", activeTab === null && "hidden")}>
+            <div className="space-y-3">
               {activeTab === 'COMMISSION' && (
-                <div className="flex gap-1.5 p-1 bg-gray-50 rounded-2xl border border-gray-100/80 mb-1 flex-shrink-0 overflow-x-auto scrollbar-none">
+                <div className="flex gap-1.5 p-1 bg-slate-100 rounded-2xl border border-slate-300 mb-1 flex-shrink-0 overflow-x-auto scrollbar-none">
                   {[
                     { id: 'ALL', label: 'All' },
                     { id: 'DAILY', label: 'Daily Task' },
-                    { id: 'TEAM', label: 'Team Task' },
                     { id: 'REFERRAL', label: 'Referrals' }
                   ].map((pill) => (
                     <button
@@ -730,10 +655,10 @@ export function FinancialRecordModal({
                         WebApp.HapticFeedback.impactOccurred('light');
                       }}
                       className={cn(
-                        "flex-1 whitespace-nowrap py-1.5 px-2 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all border",
+                        "flex-1 whitespace-nowrap py-2 px-2.5 rounded-xl text-[10px] font-black uppercase tracking-wide transition-all border",
                         commissionSubTab === pill.id
-                          ? "bg-slate-900 border-slate-900 text-white font-extrabold shadow-sm"
-                          : "bg-white border-transparent text-gray-400 hover:text-gray-600"
+                          ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                          : "bg-white border-slate-300 text-slate-900 hover:bg-slate-50"
                       )}
                     >
                       {pill.label}
@@ -750,14 +675,15 @@ export function FinancialRecordModal({
               ) : (
                 <div className="space-y-3">
                   {(() => {
-                    // Collect displays
-                    let itemsToDisplay: any[] = [];
-                    if (activeTab === 'RECHARGE') {
-                      itemsToDisplay = recharges;
-                    } else if (activeTab === 'WITHDRAW') {
-                      itemsToDisplay = withdrawals;
-                    } else if (activeTab === 'BONUS') {
-                      // Construct list of bonuses with fallback
+                    const getTimestampMs = (item: any) => {
+                      const ts = item?.timestamp;
+                      if (!ts) return 0;
+                      if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+                      if (ts.seconds !== undefined) return ts.seconds * 1000 + (ts.nanoseconds || 0) / 1000000;
+                      return new Date(ts).getTime() || 0;
+                    };
+
+                    const getBonusList = () => {
                       const list = [...bonuses];
                       if (list.length === 0) {
                         list.push({
@@ -796,16 +722,14 @@ export function FinancialRecordModal({
                             });
                           }
                         }
-                      } else {
-                        list.sort((a, b) => {
-                          const tA = a.timestamp?.toDate ? a.timestamp.toDate().getTime() : (a.timestamp ? new Date(a.timestamp).getTime() : 0);
-                          const tB = b.timestamp?.toDate ? b.timestamp.toDate().getTime() : (b.timestamp ? new Date(b.timestamp).getTime() : 0);
-                          return tB - tA;
-                        });
                       }
-                      itemsToDisplay = list;
-                    } else if (activeTab === 'COMMISSION') {
-                      let list = [...ownCommissions, ...teamCommissions];
+                      return list.map((item) => ({ ...item, _recordType: 'BONUS' as const }));
+                    };
+
+                    const getCommissionList = () => {
+                      let list = [...ownCommissions, ...teamCommissions].filter(
+                        (item) => item.type !== 'team_task'
+                      );
                       if (list.length === 0) {
                         list = [
                           {
@@ -815,15 +739,6 @@ export function FinancialRecordModal({
                             type: 'personal_task',
                             status: 'completed',
                             timestamp: { toDate: () => new Date(Date.now() - 3600000 * 1.5) }
-                          },
-                          {
-                            id: 'fallback-team-task-1',
-                            amount: 24.50,
-                            label: 'Level 1 Subordinate Task Share (5%)',
-                            type: 'team_task',
-                            subordinatePhone: '0912***456',
-                            status: 'completed',
-                            timestamp: { toDate: () => new Date(Date.now() - 3600000 * 3) }
                           },
                           {
                             id: 'fallback-referral-1',
@@ -843,15 +758,6 @@ export function FinancialRecordModal({
                             timestamp: { toDate: () => new Date(Date.now() - 3600000 * 25) }
                           },
                           {
-                            id: 'fallback-team-task-2',
-                            amount: 14.80,
-                            label: 'Level 2 Subordinate Task Share (3%)',
-                            type: 'team_task',
-                            subordinatePhone: '0944***901',
-                            status: 'completed',
-                            timestamp: { toDate: () => new Date(Date.now() - 3600000 * 30) }
-                          },
-                          {
                             id: 'fallback-referral-2',
                             amount: 500.00,
                             label: 'Indirect Level 2 Upgrade Bonus',
@@ -862,31 +768,42 @@ export function FinancialRecordModal({
                           }
                         ];
                       }
+                      return list.map((item) => ({ ...item, _recordType: 'COMMISSION' as const }));
+                    };
 
+                    // Collect displays
+                    let itemsToDisplay: any[] = [];
+                    if (activeTab === 'ALL') {
+                      itemsToDisplay = [
+                        ...recharges.map((item) => ({ ...item, _recordType: 'RECHARGE' as const })),
+                        ...withdrawals.map((item) => ({ ...item, _recordType: 'WITHDRAW' as const })),
+                        ...getBonusList(),
+                        ...getCommissionList(),
+                      ].sort((a, b) => getTimestampMs(b) - getTimestampMs(a));
+                    } else if (activeTab === 'RECHARGE') {
+                      itemsToDisplay = recharges.map((item) => ({ ...item, _recordType: 'RECHARGE' as const }));
+                    } else if (activeTab === 'WITHDRAW') {
+                      itemsToDisplay = withdrawals.map((item) => ({ ...item, _recordType: 'WITHDRAW' as const }));
+                    } else if (activeTab === 'BONUS') {
+                      itemsToDisplay = getBonusList().sort((a, b) => getTimestampMs(b) - getTimestampMs(a));
+                    } else if (activeTab === 'COMMISSION') {
+                      const list = getCommissionList();
                       // Apply subtab filter
                       if (commissionSubTab === 'DAILY') {
                         itemsToDisplay = list.filter(item => item.type === 'personal_task');
-                      } else if (commissionSubTab === 'TEAM') {
-                        itemsToDisplay = list.filter(item => item.type === 'team_task');
                       } else if (commissionSubTab === 'REFERRAL') {
                         itemsToDisplay = list.filter(item => item.type === 'team_upgrade');
                       } else {
                         itemsToDisplay = list;
                       }
-
-                      // Sort displays
-                      itemsToDisplay.sort((a, b) => {
-                        const tA = a.timestamp?.toDate ? a.timestamp.toDate().getTime() : (a.timestamp ? new Date(a.timestamp).getTime() : 0);
-                        const tB = b.timestamp?.toDate ? b.timestamp.toDate().getTime() : (b.timestamp ? new Date(b.timestamp).getTime() : 0);
-                        return tB - tA;
-                      });
+                      itemsToDisplay.sort((a, b) => getTimestampMs(b) - getTimestampMs(a));
                     }
 
                     if (itemsToDisplay.length === 0) {
                       return (
                         <div className="py-20 flex flex-col items-center justify-center space-y-4 text-center px-10">
                           <div className="w-16 h-16 bg-white rounded-3xl flex items-center justify-center text-gray-200 border border-gray-50 shadow-sm">
-                            {activeTab === 'RECHARGE' ? <ReceiptText size={24} /> : activeTab === 'WITHDRAW' ? <TrendingDown size={24} /> : activeTab === 'BONUS' ? <Gift size={24} /> : <Percent size={24} />}
+                            {activeTab === 'RECHARGE' ? <ReceiptText size={24} /> : activeTab === 'WITHDRAW' ? <TrendingDown size={24} /> : activeTab === 'BONUS' ? <Gift size={24} /> : activeTab === 'COMMISSION' ? <Percent size={24} /> : <History size={24} />}
                           </div>
                           <div>
                             <h4 className="text-[10px] font-black text-gray-900 uppercase tracking-widest mb-1">No Activity Found</h4>
@@ -897,9 +814,10 @@ export function FinancialRecordModal({
                     }
 
                     return itemsToDisplay.map((item) => {
-                      const isRecharge = activeTab === 'RECHARGE';
-                      const isWithdraw = activeTab === 'WITHDRAW';
-                      const isBonus = activeTab === 'BONUS';
+                      const recordType = item._recordType || activeTab;
+                      const isRecharge = recordType === 'RECHARGE';
+                      const isWithdraw = recordType === 'WITHDRAW';
+                      const isBonus = recordType === 'BONUS';
 
                       let status = item.status || 'completed';
                       if (isWithdraw && status === 'approved') {
@@ -916,7 +834,7 @@ export function FinancialRecordModal({
                         icon = <ArrowUpRight size={16} />;
                       } else if (isWithdraw) {
                         label = 'Withdrawal';
-                        iconColor = 'bg-blue-50 text-blue-600';
+                        iconColor = 'bg-rose-50 text-rose-600';
                         icon = <ArrowDownRight size={16} />;
                       } else if (isBonus) {
                         label = item.label || 'Bonus Reward';
@@ -926,12 +844,8 @@ export function FinancialRecordModal({
                         // Commission Type classification
                         if (item.type === 'personal_task') {
                           label = 'Daily Task Commission';
-                          iconColor = 'bg-emerald-50 text-emerald-650 text-emerald-600 border border-emerald-100';
+                          iconColor = 'bg-emerald-50 text-emerald-600 border border-emerald-100';
                           icon = <Percent size={16} />;
-                        } else if (item.type === 'team_task') {
-                          label = 'Team Task Commission';
-                          iconColor = 'bg-blue-50 text-blue-600 border border-blue-100';
-                          icon = <Users size={16} />;
                         } else if (item.type === 'team_upgrade') {
                           label = 'Referral Commission';
                           iconColor = 'bg-amber-50 text-amber-600 border border-amber-100';
@@ -949,7 +863,7 @@ export function FinancialRecordModal({
 
                       return (
                         <motion.div 
-                          key={item.id}
+                          key={`${recordType}-${item.id}`}
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                           className={cn(
@@ -1016,34 +930,138 @@ export function FinancialRecordModal({
                           )}
 
                           {canVerify && isExpanded && (
-                            <form
-                              onSubmit={(e) => (isRecharge ? handleVerifyRecharge(item, e) : handleVerifyWithdrawal(item, e))}
+                            <div
                               onClick={(e) => e.stopPropagation()}
-                              className="pt-3 border-t border-slate-200 space-y-2.5"
+                              className="pt-3 border-t border-slate-200 space-y-3"
                             >
-                              <p className="text-[10px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                <ShieldCheck size={13} className="text-blue-600" />
-                                {isRecharge ? 'Enter Deposit Verification Code' : 'Enter Release / TL Unlock Code'}
-                              </p>
-                              <div className="flex gap-2">
-                                <input
-                                  type="text"
-                                  value={codeInputs[item.id] || ''}
-                                  onChange={(e) =>
-                                    setCodeInputs((prev) => ({ ...prev, [item.id]: e.target.value.toUpperCase() }))
-                                  }
-                                  placeholder={isRecharge ? 'XXXXX-XXXXX' : 'XXXXX-XXXXX or TL-...'}
-                                  className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-xs font-mono font-bold text-slate-900 uppercase outline-none focus:border-blue-600 focus:bg-white"
-                                />
-                                <button
-                                  type="submit"
-                                  disabled={verifyingId === item.id}
-                                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-50 shrink-0"
-                                >
-                                  {verifyingId === item.id ? <Loader2 size={13} className="animate-spin" /> : 'Verify'}
-                                </button>
-                              </div>
-                            </form>
+                              {isWithdraw && (() => {
+                                const walletType: 'INCOME' | 'PERSONAL' =
+                                  String(item.wallet || '').toUpperCase() === 'PERSONAL' ? 'PERSONAL' : 'INCOME';
+                                const gross = Number(item.amount) || 0;
+                                const feeAmt =
+                                  item.feeAmount !== undefined
+                                    ? Number(item.feeAmount)
+                                    : Math.round(gross * (walletType === 'INCOME' ? 0.1 : 0) * 100) / 100;
+                                const netAmt =
+                                  item.netAmount !== undefined
+                                    ? Number(item.netAmount)
+                                    : Math.round((gross - feeAmt) * 100) / 100;
+                                const expUnix = Number(item.orderExpiryUnix) || 0;
+                                const isOrderExpired = !item.orderCode || (expUnix > 0 && Math.floor(nowMs / 1000) > expUnix);
+                                const countdown = expUnix > 0 ? formatCountdownMMSS(expUnix, nowMs) : '00:00';
+                                const orderMsg = item.orderCode
+                                  ? formatWithdrawalOrderMessage(
+                                      {
+                                        phone: item.userPhone || resolvedPhone || item.userId || '',
+                                        normalizedPhone: '',
+                                        fullName: item.accountName || 'Member',
+                                        bankName: item.bankName || item.method || 'CBE',
+                                        accountNumber: item.accountNumber || '',
+                                        wallet: walletType,
+                                        amount: gross,
+                                        feeAmount: feeAmt,
+                                        netAmount: netAmt,
+                                        ref: item.orderRef || '',
+                                        issuedAtUnix: 0,
+                                        expiryUnix: expUnix,
+                                      },
+                                      item.orderCode
+                                    )
+                                  : '';
+                                return (
+                                  <div className="p-3 rounded-xl bg-slate-900 text-white space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[9px] font-black uppercase tracking-wider text-amber-300">
+                                        Step 1: Send Order Code (30m)
+                                      </span>
+                                      <span className={cn(
+                                        "text-[10px] font-mono font-black px-2 py-0.5 rounded-md",
+                                        isOrderExpired ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
+                                      )}>
+                                        {isOrderExpired ? 'EXPIRED' : countdown}
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] text-slate-300 space-y-0.5">
+                                      <p>Name: <strong className="text-white">{item.accountName || 'N/A'}</strong></p>
+                                      <p>Account: <strong className="font-mono text-amber-200">{item.accountNumber || 'N/A'}</strong> ({item.bankName || item.method || 'Bank'})</p>
+                                      <p>Fee ({walletType === 'INCOME' ? '10%' : '0%'}): <strong className="text-rose-300">-ETB {feeAmt.toFixed(2)}</strong> • Net: <strong className="text-emerald-300">ETB {netAmt.toFixed(2)}</strong></p>
+                                      {item.orderRef && <p>Order Ref: <strong className="font-mono text-white">{item.orderRef}</strong></p>}
+                                    </div>
+                                    {item.orderCode && (
+                                      <p className="font-mono text-[9px] break-all bg-white/10 border border-white/10 rounded-lg p-2 text-slate-100 select-all">
+                                        {item.orderCode}
+                                      </p>
+                                    )}
+                                    <div className="flex gap-1.5">
+                                      {item.orderCode && !isOrderExpired && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => copyToClipboard(item.orderCode, `code_${item.id}`)}
+                                            className="flex-1 py-2.5 px-2 bg-white text-slate-950 hover:bg-slate-200 border border-white rounded-lg text-[9px] font-black uppercase flex items-center justify-center gap-1 cursor-pointer"
+                                          >
+                                            {copiedId === `code_${item.id}` ? <Check size={11} /> : <Copy size={11} />}
+                                            {copiedId === `code_${item.id}` ? 'Copied' : 'Copy Code'}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              copyToClipboard(orderMsg || item.orderCode, `msg_${item.id}`);
+                                              if (onContactSupport) {
+                                                onClose();
+                                                onContactSupport();
+                                              }
+                                            }}
+                                            className="flex-[1.3] py-2.5 px-2 bg-blue-600 text-white hover:bg-blue-500 rounded-lg text-[9px] font-black uppercase flex items-center justify-center gap-1 cursor-pointer"
+                                          >
+                                            <Headset size={11} />
+                                            Send to Customer Service
+                                          </button>
+                                        </>
+                                      )}
+                                      {isOrderExpired && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRegenerateWithdrawalOrder(item)}
+                                          className="w-full py-2.5 px-2 bg-amber-600 text-white hover:bg-amber-500 rounded-lg text-[10px] font-black uppercase flex items-center justify-center gap-1 cursor-pointer"
+                                        >
+                                          <RefreshCw size={11} />
+                                          Generate New 30-Min Order Code
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+
+                              <form
+                                onSubmit={(e) => (isRecharge ? handleVerifyRecharge(item, e) : handleVerifyWithdrawal(item, e))}
+                                className="space-y-2"
+                              >
+                                <p className="text-[10px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                                  <ShieldCheck size={13} className="text-blue-600" />
+                                  {isRecharge ? 'Enter Deposit Verification Code' : 'Step 2: Enter 10-Min Verify Code from Admin'}
+                                </p>
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    value={codeInputs[item.id] || ''}
+                                    onChange={(e) =>
+                                      setCodeInputs((prev) => ({ ...prev, [item.id]: e.target.value.toUpperCase() }))
+                                    }
+                                    placeholder={isRecharge ? 'XXXXX-XXXXX' : 'XXXXX-XXXXX or TL-...'}
+                                    className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-300 text-xs font-mono font-bold text-slate-900 uppercase outline-none focus:border-blue-600 focus:bg-white"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={verifyingId === item.id}
+                                    className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-50 shrink-0"
+                                  >
+                                    {verifyingId === item.id ? <Loader2 size={13} className="animate-spin" /> : 'Verify'}
+                                  </button>
+                                </div>
+                              </form>
+                            </div>
                           )}
 
                           {fb && (
@@ -1069,35 +1087,13 @@ export function FinancialRecordModal({
             </div>
           </div>
           
-          <div className="p-4 bg-white border-t border-gray-100 flex-shrink-0 flex gap-3">
-             {activeTab !== null ? (
-               <>
-                 <button 
-                  onClick={() => {
-                    setActiveTab(null);
-                    WebApp.HapticFeedback.impactOccurred('light');
-                  }}
-                  className="flex-1 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 py-4 rounded-2xl font-black text-xs uppercase tracking-[0.1em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm"
-                 >
-                  <ArrowLeft size={14} />
-                  Back to Overview
-                 </button>
-                 <button 
-                  onClick={onClose}
-                  className="bg-gray-950 hover:bg-gray-900 text-white px-5 py-4 rounded-2xl font-black text-xs uppercase tracking-[0.1em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-md"
-                  title="Close"
-                 >
-                  Close
-                 </button>
-               </>
-             ) : (
-               <button 
-                onClick={onClose}
-                className="w-full bg-gray-900 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-xl shadow-gray-200"
-               >
-                Back to Profile
-               </button>
-             )}
+          <div className="p-4 bg-white border-t border-gray-100 flex-shrink-0">
+            <button 
+              onClick={onClose}
+              className="w-full bg-gray-900 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-xl shadow-gray-200"
+            >
+              Back to Profile
+            </button>
           </div>
         </motion.div>
       </div>

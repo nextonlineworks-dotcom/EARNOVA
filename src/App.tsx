@@ -48,7 +48,7 @@ import {
 import { JOBS, INVESTMENTS, JobLevel, UP_LEVEL_RULES, TASK_RULES, POSITION_RULES } from './constants';
 import { cn } from './lib/utils';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { WithdrawModal } from './components/WithdrawModal';
+import { WithdrawModal, WithdrawResult } from './components/WithdrawModal';
 import { RechargeModal } from './components/RechargeModal';
 import { SupportCenter } from './components/SupportCenter';
 import { InviteModal } from './components/InviteModal';
@@ -83,6 +83,7 @@ import {
   saveJobUpgradeGiftCode,
 } from './utils/inviteStorage';
 import { BookCoverArt, BookCatalogItem, buildGeneratedBook, fetchRealBooksPage, normalizeDbTaskToBook } from './components/BookCoverCard';
+import aboutBooksBg from './assets/images/about_books_bg_1798706276642.jpg';
 import { toPng } from 'html-to-image';
 import { TRANSLATIONS, Language } from './translations';
 import { auth, db, handleFirestoreError, OperationType, getUserDocId, isUserAdmin, logoutUser } from './lib/firebase';
@@ -1265,7 +1266,7 @@ export default function App() {
     }
   };
 
-  const handleWithdraw = async (amount: number, wallet: 'INCOME' | 'PERSONAL', details: any, keepOpen?: boolean): Promise<boolean> => {
+  const handleWithdraw = async (amount: number, wallet: 'INCOME' | 'PERSONAL', details: any, keepOpen?: boolean): Promise<boolean | WithdrawResult> => {
     // Check Ethiopian time window (between 4 and 8 o'clock)
     const timeCheck = checkEthiopianTimeLimit();
     if (!timeCheck.isValid) {
@@ -1340,48 +1341,77 @@ export default function App() {
     }
 
     WebApp.HapticFeedback.notificationOccurred('success');
+
+    const { generateWithdrawalOrderCode } = await import('./utils/verificationEngine');
+    const feeRate = wallet === 'INCOME' ? 0.1 : 0;
+    const feeAmount = Math.round(amount * feeRate * 100) / 100;
+    const netAmount = Math.round((amount - feeAmount) * 100) / 100;
+    const userPhone = userProfile?.phoneNumber || localStorage.getItem('earnova_logged_in_phone') || getUserDocId() || '';
+    const fullName = String(details.accountName || userProfile?.fullName || 'Member').trim();
+    const generatedOrder = generateWithdrawalOrderCode({
+      phone: userPhone,
+      fullName,
+      bankName: details.bankName || 'Unknown',
+      accountNumber: details.accountNumber || '',
+      wallet,
+      amount,
+      feeAmount,
+      netAmount,
+    });
     
-    // Save to Firestore if user is logged in
+    // Save to database if user is logged in
     if (getUserDocId()) {
       try {
         const { collection, addDoc, serverTimestamp, updateDoc, doc, increment } = await import('firebase/firestore');
         const { db } = await import('./lib/firebase');
         await addDoc(collection(db, 'withdrawals'), {
           amount,
+          feeAmount,
+          netAmount,
           status: 'pending',
           timestamp: serverTimestamp(),
           userId: getUserDocId(),
+          userPhone,
           method: details.bankName || 'Unknown',
           bankName: details.bankName || '',
           accountNumber: details.accountNumber || '',
-          accountName: details.accountName || '',
-          wallet: wallet
+          accountName: fullName,
+          wallet: wallet,
+          orderCode: generatedOrder.code,
+          orderRef: generatedOrder.ref,
+          orderExpiryUnix: generatedOrder.expiryUnix,
+          orderExpiresAtMs: generatedOrder.expiresAtMs,
         });
 
-        // Deduct from Firestore User Document to keep database synchronized
+        // Deduct from user document (onSnapshot syncs balance immediately)
         await updateDoc(doc(db, 'users', getUserDocId()), {
           [wallet.toLowerCase()]: increment(-amount)
         });
 
-        // Record locally to prevent fast re-submissions
         localStorage.setItem('earnova_last_withdraw_date', todayString);
       } catch (error) {
         console.error("Error saving withdrawal:", error);
       }
     } else {
       localStorage.setItem('earnova_last_withdraw_date', todayString);
+      if (wallet === 'INCOME') {
+        setBalance(prev => ({ ...prev, income: prev.income - amount }));
+      } else {
+        setBalance(prev => ({ ...prev, personal: prev.personal - amount }));
+      }
     }
 
-    if (wallet === 'INCOME') {
-      setBalance(prev => ({ ...prev, income: prev.income - amount }));
-    } else {
-      setBalance(prev => ({ ...prev, personal: prev.personal - amount }));
-    }
     if (!keepOpen) {
       setShowWithdrawModal(false);
     }
-    showNotification(`Withdrawal of ETB ${amount} from ${wallet} initiated!`, 'success');
-    return true;
+    showNotification(`Withdrawal order ${generatedOrder.ref} created! Send the code to Customer Service within 30 minutes.`, 'success');
+    return {
+      ok: true,
+      orderCode: generatedOrder.code,
+      orderRef: generatedOrder.ref,
+      expiryUnix: generatedOrder.expiryUnix,
+      orderData: generatedOrder.data,
+    };
   };
 
   const handleClaimOnboardingBonus = async () => {
@@ -2021,6 +2051,19 @@ export default function App() {
           </div>
         </div>
 
+        {activePage === 'INCOME' && (
+          <div className="fixed inset-0 pointer-events-none select-none z-0">
+            <img
+              src={aboutBooksBg}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-center opacity-35"
+            />
+            <div className="absolute inset-0 bg-white/30" />
+          </div>
+        )}
+
         <AnimatePresence mode="wait">
           <motion.div
             key={`page-container-${activePage}-${refreshKey}`}
@@ -2028,7 +2071,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18 }}
-            className="min-h-full max-w-5xl mx-auto w-full"
+            className="relative z-10 min-h-full max-w-5xl mx-auto w-full"
           >
             {renderPage()}
           </motion.div>
@@ -2053,7 +2096,8 @@ export default function App() {
               }}
               onOpenHistory={() => {
                 setShowWithdrawModal(false);
-                setShowWithdrawHistoryModal(true);
+                setFinancialRecordInitialTab('WITHDRAW');
+                setShowFinancialRecordModal(true);
               }}
             />
           </motion.div>
@@ -2179,6 +2223,10 @@ export default function App() {
               userPhone={userProfile?.phoneNumber || localStorage.getItem('earnova_logged_in_phone') || ''}
               onRechargeVerified={(amount) => {
                 showNotification(`Verified! +ETB ${amount.toLocaleString()} added to your Personal Wallet.`, 'success');
+              }}
+              onContactSupport={() => {
+                setShowFinancialRecordModal(false);
+                setShowSupportModal(true);
               }}
             />
           </motion.div>
@@ -3434,7 +3482,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
   };
 
   return (
-    <div className="pb-12 p-4 space-y-8 bg-white min-h-full">
+    <div className="pb-12 p-4 space-y-8 bg-transparent min-h-full">
       {/* Header */}
       <div className="text-center space-y-2 px-4">
         <h1 className="text-5xl font-black italic text-gray-900 tracking-tighter uppercase leading-none">{t('nav_income')}</h1>
@@ -3444,7 +3492,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
       <div className="px-3 space-y-10">
         {/* Table of Level Income Rules */}
         <div className="space-y-4">
-          <div className="bg-blue-50/50 border border-blue-100 rounded-2xl py-3 px-6 flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm">
+          <div className="bg-white/65 backdrop-blur-[2px] border border-blue-100 rounded-2xl py-3 px-6 flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm">
             <h2 className="text-base sm:text-lg font-black text-slate-800 uppercase tracking-tight">{t('income_title')}</h2>
             <button 
               onClick={() => handleDownload(table1Ref, 'earnova-level-income.png', 'LEVEL_INCOME')}
@@ -3456,11 +3504,11 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
             </button>
           </div>
           
-          <div ref={table1Ref} className="bg-white p-2 rounded-xl">
+          <div ref={table1Ref} className="bg-white/75 backdrop-blur-[2px] p-2 rounded-xl">
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-center border-collapse min-w-max bg-white">
+              <table className="w-full text-center border-collapse min-w-max bg-white/70">
                 <thead>
-                  <tr className="bg-slate-400 text-white text-[9px] uppercase font-black tracking-widest whitespace-nowrap">
+                  <tr className="bg-slate-600/90 text-white text-[9px] uppercase font-black tracking-widest whitespace-nowrap">
                     <th className="p-2 border border-slate-300">{t('profile_level')}</th>
                     <th className="p-2 border border-slate-300">{t('balance_work')}</th>
                     <th className="p-2 border border-slate-300">{t('daily_tasks')}</th>
@@ -3470,7 +3518,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
                     <th className="p-2 border border-slate-300">{t('income_360day')}</th>
                   </tr>
                 </thead>
-                <tbody className="text-[10px] font-black text-slate-700 bg-white">
+                <tbody className="text-[10px] font-black text-slate-800 bg-transparent">
                   {JOBS.map((job) => {
                     const daily = job.dailyTasks * job.eachOrder;
                     return (
@@ -3494,7 +3542,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
         {/* Detailed Level Descriptions */}
         <div className="space-y-4">
           {JOBS.map((job) => (
-            <div key={`income-job-desc-${job.id}`} className="p-4 rounded-2xl border-2 border-blue-100 bg-white space-y-3 shadow-sm">
+            <div key={`income-job-desc-${job.id}`} className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] space-y-3 shadow-sm">
               <h3 className="text-lg font-black text-blue-600 uppercase text-center italic">{job.level === JobLevel.INTERN ? t('job_intern') : job.level}</h3>
               <p className="text-[11px] font-bold text-slate-700 leading-relaxed text-center px-4">
                 {renderJobDesc(job)}
@@ -3505,7 +3553,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
 
         {/* Upgrade Level Rules */}
         <div className="space-y-4">
-          <div className="bg-blue-50/50 border border-blue-100 rounded-2xl py-3 px-6 flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm">
+          <div className="bg-white/65 backdrop-blur-[2px] border border-blue-100 rounded-2xl py-3 px-6 flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm">
             <h2 className="text-base sm:text-lg font-black text-slate-800 uppercase tracking-tight">{t('income_up_rules')}</h2>
             <button 
               onClick={() => handleDownload(table2Ref, 'earnova-upgrade-rules.png', 'UPGRADE_RULES')}
@@ -3517,17 +3565,17 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
             </button>
           </div>
           
-          <div ref={table2Ref} className="bg-white p-2 rounded-xl">
+          <div ref={table2Ref} className="bg-white/75 backdrop-blur-[2px] p-2 rounded-xl">
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-center border-collapse min-w-max bg-white">
+              <table className="w-full text-center border-collapse min-w-max bg-white/70">
                 <thead>
-                  <tr className="bg-slate-400 text-white text-[9px] uppercase font-black tracking-widest whitespace-nowrap">
+                  <tr className="bg-slate-600/90 text-white text-[9px] uppercase font-black tracking-widest whitespace-nowrap">
                     <th className="p-2 border border-slate-300">{t('income_up_level')}</th>
                     <th className="p-2 border border-slate-300">Direct Bonus %</th>
                     <th className="p-2 border border-slate-300">Direct Referral Bonus (ETB)</th>
                   </tr>
                 </thead>
-                <tbody className="text-[10px] font-black text-slate-700 bg-white">
+                <tbody className="text-[10px] font-black text-slate-800 bg-transparent">
                   {UP_LEVEL_RULES.map((rule) => (
                     <tr key={`up-level-rule-${rule.level}`} className="even:bg-slate-50 whitespace-nowrap">
                       <td className="p-2 border border-slate-200">{rule.level}</td>
@@ -3542,7 +3590,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
         </div>
 
         {/* Direct Referral Bonus Explanation */}
-        <div className="p-4 rounded-2xl border-2 border-blue-100 bg-white space-y-2 shadow-sm text-center">
+        <div className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] space-y-2 shadow-sm text-center">
           <p className="text-[11px] font-bold text-slate-700 leading-relaxed">
             Earn a 12% direct referral bonus only when someone you directly invited joins or upgrades a job level. There are no multi-level (A, B, C) tiers and no commission from tasks completed by others.
           </p>
@@ -3550,7 +3598,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
 
         {/* Table of Position Rules */}
         <div className="space-y-4">
-          <div className="bg-blue-50/50 border border-blue-100 rounded-2xl py-3 px-6 flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm">
+          <div className="bg-white/65 backdrop-blur-[2px] border border-blue-100 rounded-2xl py-3 px-6 flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm">
             <h2 className="text-base sm:text-lg font-black text-slate-800 uppercase tracking-tight">{t('income_pos_rules')}</h2>
             <button 
               onClick={() => handleDownload(table4Ref, 'earnova-position-rules.png', 'POSITION_RULES')}
@@ -3562,17 +3610,17 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
             </button>
           </div>
           
-          <div ref={table4Ref} className="bg-white p-2 rounded-xl">
+          <div ref={table4Ref} className="bg-white/75 backdrop-blur-[2px] p-2 rounded-xl">
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-center border-collapse min-w-max bg-white">
+              <table className="w-full text-center border-collapse min-w-max bg-white/70">
                 <thead>
-                  <tr className="bg-slate-400 text-white text-[9px] uppercase font-black tracking-widest whitespace-nowrap">
+                  <tr className="bg-slate-600/90 text-white text-[9px] uppercase font-black tracking-widest whitespace-nowrap">
                     <th className="p-2 border border-slate-300 text-left">{t('income_pos_title')}</th>
                     <th className="p-2 border border-slate-300">{t('income_team_size')}</th>
                     <th className="p-2 border border-slate-300">{t('income_monthly_salary')}</th>
                   </tr>
                 </thead>
-                <tbody className="text-[10px] font-black text-slate-700 whitespace-nowrap bg-white">
+                <tbody className="text-[10px] font-black text-slate-800 whitespace-nowrap bg-transparent">
                   {POSITION_RULES.map((rule) => {
                     const posKey = rule.position === 'Internship Assistant' ? 'pos_intern_assistant' :
                                  rule.position === 'Official Assistant' ? 'pos_official_assistant' :
@@ -3582,13 +3630,13 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
                                  rule.position === 'Marketing Director' ? 'pos_marketing_director' :
                                  rule.position === 'Company Partner' ? 'pos_company_partner' : null;
 
-                    const sizeKey = rule.teamSize === '15 direct reports' ? 'team_15_direct' :
-                                  rule.teamSize === '25 direct reports' ? 'team_25_direct' :
-                                  rule.teamSize === '25-150-person team' ? 'team_150_team' :
-                                  rule.teamSize === '25-500-person team' ? 'team_500_team' :
-                                  rule.teamSize === '25-1500-person team' ? 'team_1500_team' :
-                                  rule.teamSize === '25-3500-person team' ? 'team_3500_team' :
-                                  rule.teamSize === '25-7000-person team' ? 'team_7000_team' : null;
+                    const sizeKey = rule.teamSize === '15 regular users' ? 'team_15_direct' :
+                                  rule.teamSize === '25 regular users' ? 'team_25_direct' :
+                                  rule.teamSize === '75 regular users' ? 'team_150_team' :
+                                  rule.teamSize === '150 regular users' ? 'team_500_team' :
+                                  rule.teamSize === '250 regular users' ? 'team_1500_team' :
+                                  rule.teamSize === '500 regular users' ? 'team_3500_team' :
+                                  rule.teamSize === '1000 regular users' ? 'team_7000_team' : null;
 
                     return (
                       <tr key={`pos-rule-row-${rule.position}`} className="even:bg-slate-50">
@@ -3625,7 +3673,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
             else desc = t('income_pos_simple_desc').replace('{count}', rule.teamSize.split(' ')[0]);
 
             return (
-              <div key={`pos-desc-card-${rule.position}`} className="p-4 rounded-2xl border-2 border-blue-100 bg-white space-y-3 shadow-sm text-center">
+              <div key={`pos-desc-card-${rule.position}`} className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] space-y-3 shadow-sm text-center">
                 <h3 className="text-lg font-black text-blue-600 uppercase italic">{posName}</h3>
                 <p className="text-[11px] font-bold text-slate-700 italic">
                   {posName}, {desc}, {t('income_monthly_salary').toLowerCase()} {t('balance_work')} {rule.monthlySalary.toLocaleString()} ETB
@@ -3633,7 +3681,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
               </div>
             );
           })}
-          <div className="p-4 rounded-2xl border-2 border-blue-100 bg-white shadow-sm text-center">
+          <div className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] shadow-sm text-center">
             <p className="text-[11px] font-bold text-slate-700 leading-relaxed">
               {t('income_career_desc')}
             </p>
@@ -3642,17 +3690,17 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
 
         {/* Fund Rules Explanation */}
         <div className="space-y-4">
-          <div className="bg-blue-50/50 border border-blue-100 rounded-2xl py-2 px-6 text-center shadow-sm">
+          <div className="bg-white/65 backdrop-blur-[2px] border border-blue-100 rounded-2xl py-2 px-6 text-center shadow-sm">
             <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight">{t('income_fund_rules_title')}</h2>
           </div>
 
-          <div className="p-4 rounded-2xl border-2 border-blue-100 bg-white shadow-sm text-center">
+          <div className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] shadow-sm text-center">
             <p className="text-[11px] font-bold text-slate-700 leading-relaxed">
               {t('income_fund_desc')}
             </p>
           </div>
           
-          <div className="p-4 rounded-2xl border-2 border-blue-100 bg-white shadow-sm flex items-center gap-4">
+          <div className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] shadow-sm flex items-center gap-4">
             <div className="w-20 h-20 bg-blue-50 rounded-2xl flex items-center justify-center border border-blue-100 shadow-inner shrink-0">
               <span className="text-3xl font-black text-blue-600">F1</span>
             </div>
@@ -3681,7 +3729,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
             t('income_fund_reminder'),
             t('income_return_example'),
           ].map((text, idx) => (
-            <div key={`fund-info-note-${idx}`} className="p-4 rounded-2xl border-2 border-blue-100 bg-white shadow-sm text-center">
+            <div key={`fund-info-note-${idx}`} className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] shadow-sm text-center">
               <p className="text-[11px] font-bold text-slate-700 leading-relaxed whitespace-pre-wrap">{text}</p>
             </div>
           ))}
@@ -3689,7 +3737,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
 
         {/* Closing Welcome */}
         <div className="space-y-6 pt-4">
-          <div className="p-6 rounded-3xl border-2 border-blue-100 bg-white shadow-lg space-y-4 text-center">
+          <div className="p-6 rounded-3xl border border-white/80 bg-white/65 backdrop-blur-[2px] shadow-lg space-y-4 text-center">
             <p className="text-lg font-black text-blue-600 leading-relaxed italic">
               {t('income_closing_welcome')}
             </p>

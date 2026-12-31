@@ -1036,12 +1036,12 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
   const handleAutoSignWithdrawal = (item: any) => {
     const linked = getLinkedUser(item.userId);
-    const phone = linked?.phoneNumber || item.userId || '';
-    const ref = item.taxFtCode || item.taxReference || item.transactionId || `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
+    const phone = linked?.phoneNumber || item.userPhone || item.userId || '';
+    const ref = item.orderRef || item.taxFtCode || item.taxReference || item.transactionId || `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
     const amount = Number(item.amount) || 0;
     setWithdrawPrefill({ phone, amount: String(amount), ref, txId: item.id });
     try {
-      const signed = generateSignedAmountCode({ phone, amount, ref, expiryMinutes: 1440 });
+      const signed = generateSignedAmountCode({ phone, amount, ref, expiryMinutes: 10 });
       const displayPhone = formatPhoneDisplay(phone);
       const entry: GeneratedCodeEntry = {
         id: `wd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1067,12 +1067,12 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
         userId: item.userId,
         phone: displayPhone,
         actionType: 'WITHDRAWAL_AUTO_SIGNED',
-        description: `Auto-signed 24h withdrawal release code ${entry.code} for ETB ${entry.amount} (Tax FT: ${entry.ref}).`,
+        description: `Auto-signed 10-min withdrawal verify code ${entry.code} for ETB ${entry.amount} (Ref: ${entry.ref}).`,
       });
       syncAuditLog(audit).catch(() => {});
       setAutoSignedBanner({ code: entry.code, phone: displayPhone, kind: 'withdrawal' });
       try { navigator.clipboard.writeText(entry.code); } catch {}
-      setSuccessToast(`Auto-signed & copied: ${entry.code}`);
+      setSuccessToast(`Auto-signed 10-min code & copied: ${entry.code}`);
       setTimeout(() => setSuccessToast(null), 3500);
       WebApp.HapticFeedback.notificationOccurred('success');
     } catch (err: any) {
@@ -2571,7 +2571,25 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           </div>
                           <div>
                             <span className="text-[8px] text-gray-400 block uppercase font-mono mt-0.5 mb-1">Target Account Number</span>
-                            <span className="font-mono text-amber-500 font-black">{item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber || 'N/A'}</span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono text-amber-500 font-black">
+                                {item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber || 'N/A'}
+                              </span>
+                              {(item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const acct = item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber || '';
+                                    try { navigator.clipboard.writeText(acct); } catch {}
+                                    setSuccessToast(`Copied account number: ${acct}`);
+                                    setTimeout(() => setSuccessToast(null), 2000);
+                                  }}
+                                  className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-[9px] font-black uppercase cursor-pointer"
+                                >
+                                  Copy
+                                </button>
+                              )}
+                            </div>
                           </div>
                           <div className="col-span-2">
                             <span className="text-[8px] text-gray-400 block uppercase font-mono mt-0.5 mb-1">Destination Holder Name</span>

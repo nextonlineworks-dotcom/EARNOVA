@@ -4,6 +4,7 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { runSalaryDistribution, initializeSalaryScheduler } from "./server/salaryService.js";
 import { registerVerificationRoutes } from "./server/verificationRoutes.js";
+import { registerStoreRoutes } from "./server/storeRoutes.js";
 
 function getLatestMtime(dir: string): number {
   let latest = 0;
@@ -31,8 +32,8 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // JSON parsing
-  app.use(express.json());
+  // JSON parsing (raised limit to support optional base64 receipt screenshots)
+  app.use(express.json({ limit: "5mb" }));
 
   // API routes can be added here
   app.get("/api/version", (req, res) => {
@@ -94,7 +95,10 @@ async function startServer() {
     }
   });
 
-  // Register offline-first verification & admin sync routes
+  // Register PostgreSQL-backed store routes (with safe file fallback when DATABASE_URL is unset)
+  registerStoreRoutes(app);
+
+  // Register verification & admin sync routes
   registerVerificationRoutes(app);
 
   // Initialize the monthly salaries background scheduler

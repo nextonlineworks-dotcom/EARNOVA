@@ -199,7 +199,7 @@ export function WithdrawalHistoryModal({ isOpen, onClose, onContactSupport }: Wi
       return;
     }
 
-    const refToVerify = item.taxFtCode || item.taxReference || item.transactionId || `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
+    const refToVerify = item.orderRef || item.taxFtCode || item.taxReference || item.transactionId || `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
     const res = verifySignedAmountCode({
       code: rawCode,
       phone: phoneToVerify,
