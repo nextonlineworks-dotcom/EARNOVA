@@ -69,6 +69,7 @@ import {
 } from '../utils/verificationEngine';
 import { claimGiftCodeRemote, syncAuditLog } from '../utils/offlineSync';
 import { ApkDownloadButton } from './ApkDownloadButton';
+import { ApkDownloadButton } from './ApkDownloadButton';
 
 const VALID_STATIC_CODES: Record<string, number> = {
   EARNOVA2026: 200,
