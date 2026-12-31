@@ -2,6 +2,10 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { captureInviteCodeFromCurrentUrl } from './utils/inviteGiftCodeEngine';
+
+// Persist any ?ref= / ?invite= code as soon as a user clicks an invite link
+captureInviteCodeFromCurrentUrl();
 
 // Register PWA Service Worker in production; in dev mode clean up stale SW caches
 // that can serve mismatched Vite module hashes (e.g. duplicate Firebase instances).

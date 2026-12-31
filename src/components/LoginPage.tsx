@@ -17,6 +17,11 @@ import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import WebApp from '@twa-dev/sdk';
 import { Language } from '../translations';
+import {
+  captureInviteCodeFromCurrentUrl,
+  clearPendingInviteCode,
+  resolveInviteCodeToPhone,
+} from '../utils/inviteGiftCodeEngine';
 import loginHeroImg from '../assets/images/earnlink_banner_digital_1798397777301.jpg';
 
 const safeHaptic = (fn: () => void) => {
@@ -35,23 +40,16 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: LoginPageProps) {
-  const [invitedBy, setInvitedBy] = useState(() => {
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      return urlParams.get('ref') || '';
-    } catch {
-      return '';
-    }
-  });
+  const initialInviteCapture = captureInviteCodeFromCurrentUrl();
+
+  const [invitedBy, setInvitedBy] = useState(() => initialInviteCapture.code || '');
+  const [inviteAutoDetected, setInviteAutoDetected] = useState<boolean>(() => Boolean(initialInviteCapture.code));
 
   const [activeTab, setActiveTab] = useState<'LOGIN' | 'REGISTER'>(() => {
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      return urlParams.get('ref') ? 'REGISTER' : 'LOGIN';
-    } catch {
-      return 'LOGIN';
-    }
+    return initialInviteCapture.code ? 'REGISTER' : 'LOGIN';
   });
+
+  const resolvedInvitedBy = invitedBy.trim() ? resolveInviteCodeToPhone(invitedBy) : null;
 
   const [phone, setPhone] = useState(() => {
     try {
@@ -371,23 +369,13 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
             }
             localStorage.setItem('earnova_logged_in_phone', resolvedPhone);
           } else {
-            let cleanInvitedBy = invitedBy.trim();
-            if (cleanInvitedBy.includes('-')) {
-              cleanInvitedBy = cleanInvitedBy.split('-').pop() || cleanInvitedBy;
-            }
-            
-            // Decode premium base36 invite code back to the original referrer phone number
-            if (/^[A-Z0-9]+$/i.test(cleanInvitedBy) && !cleanInvitedBy.startsWith('guest_') && isNaN(Number(cleanInvitedBy))) {
-              try {
-                const decodedNum = parseInt(cleanInvitedBy, 36);
-                if (!isNaN(decodedNum)) {
-                  cleanInvitedBy = '0' + decodedNum.toString();
-                }
-              } catch (err) {
-                console.warn("Base36 decoding issue:", err);
-              }
-            } else if (!cleanInvitedBy.startsWith('guest_')) {
-              cleanInvitedBy = cleanInvitedBy.replace(/\D/g, '');
+            const resolved = resolveInviteCodeToPhone(invitedBy);
+            let cleanInvitedBy = resolved.valid ? resolved.inviterPhone : invitedBy.trim().replace(/\D/g, '');
+            const cleanInvitedByCode = resolved.code || invitedBy.trim();
+
+            // Prevent self-referral
+            if (cleanInvitedBy && cleanInvitedBy.replace(/\D/g, '').slice(-9) === resolvedPhone.replace(/\D/g, '').slice(-9)) {
+              cleanInvitedBy = '';
             }
 
             const newUserProfile = {
@@ -401,10 +389,11 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
               fullName: fullName.trim(),
               password: password.trim(),
               invitedBy: cleanInvitedBy,
+              ...(cleanInvitedByCode ? { invitedByCode: cleanInvitedByCode } : {}),
               createdAt: new Date().toISOString()
             };
 
-            // Always attempt to persist new registrations to Firestore even if the pre-check read failed
+            // Persist new registrations to server PostgreSQL store
             try {
               const targetRef = doc(db, 'users', resolvedPhone);
               await setDoc(targetRef, newUserProfile);
@@ -421,6 +410,11 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                 safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
                 return;
               }
+            }
+
+            // Clear pending link code for ERN/phone codes; keep APP-INV code so Gift tab auto-fills it
+            if (resolved.format !== 'app-inv') {
+              clearPendingInviteCode();
             }
 
             // Always back up profile in locally persistent storage
@@ -753,21 +747,51 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
 
               {activeTab === 'REGISTER' && (
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest pl-1">
-                    {currentLang === 'AM' ? 'የግብዣ ኮድ (ከተፈለገ)' : 'Invitation Code (Optional)'}
-                  </label>
+                  <div className="flex items-center justify-between pl-1 pr-1">
+                    <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
+                      {currentLang === 'AM' ? 'የግብዣ ኮድ (ከተፈለገ)' : 'Invitation Code (Optional)'}
+                    </label>
+                    {inviteAutoDetected && invitedBy.trim() && (
+                      <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <CheckCircle2 size={10} />
+                        {currentLang === 'AM' ? 'በራስ-ሰር ተገኝቷል' : 'Auto-detected'}
+                      </span>
+                    )}
+                  </div>
                   <div className="relative">
                     <input
                       type="text"
                       value={invitedBy}
                       onChange={(e) => {
                         setInvitedBy(e.target.value);
+                        setInviteAutoDetected(false);
                       }}
                       placeholder={currentLang === 'AM' ? 'የግብዣ ኮድ ያስገቡ' : 'Enter invitation code'}
-                      className="w-full bg-white border border-blue-50 focus:border-blue-500 focus:bg-white p-4 pl-12 rounded-2xl text-xs font-bold text-gray-900 shadow-sm focus:outline-none transition-all text-left"
+                      className={`w-full bg-white border ${
+                        resolvedInvitedBy?.valid
+                          ? 'border-emerald-400 focus:border-emerald-500'
+                          : 'border-blue-50 focus:border-blue-500'
+                      } focus:bg-white p-4 pl-12 rounded-2xl text-xs font-bold text-gray-900 shadow-sm focus:outline-none transition-all text-left`}
                     />
-                    <Sparkles size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <Sparkles
+                      size={16}
+                      className={`absolute left-4 top-1/2 -translate-y-1/2 ${
+                        resolvedInvitedBy?.valid ? 'text-emerald-500' : 'text-gray-400'
+                      }`}
+                    />
                   </div>
+                  {resolvedInvitedBy?.valid && (
+                    <p className="text-[10px] font-bold text-emerald-700 pl-1 flex items-center gap-1">
+                      <CheckCircle2 size={11} />
+                      {resolvedInvitedBy.inviterName
+                        ? currentLang === 'AM'
+                          ? `ጋባዥ፡ ${resolvedInvitedBy.inviterName} (${resolvedInvitedBy.maskedPhone || resolvedInvitedBy.inviterPhone})`
+                          : `Invited by ${resolvedInvitedBy.inviterName} (${resolvedInvitedBy.maskedPhone || resolvedInvitedBy.inviterPhone})`
+                        : currentLang === 'AM'
+                        ? `የግብዣ ኮድ ተረጋግጧል (${resolvedInvitedBy.code})`
+                        : `Invitation code applied (${resolvedInvitedBy.code})`}
+                    </p>
+                  )}
                 </div>
               )}
 

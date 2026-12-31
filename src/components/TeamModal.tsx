@@ -36,7 +36,15 @@ export function TeamModal({ onClose, onInvite, t }: TeamModalProps) {
 
         const phoneWithZero = currentPhone.startsWith('0') ? currentPhone : '0' + currentPhone;
         const phoneWithoutZero = currentPhone.startsWith('0') ? currentPhone.slice(1) : currentPhone;
-        const inviterKeys = [phoneWithZero, phoneWithoutZero];
+        const inviterKeys = Array.from(
+          new Set([
+            currentPhone,
+            phoneWithZero,
+            phoneWithoutZero,
+            `+251${phoneWithoutZero}`,
+            `251${phoneWithoutZero}`,
+          ].filter(Boolean))
+        );
 
         const q1 = query(
           collection(db, 'users'),

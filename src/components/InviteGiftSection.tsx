@@ -34,7 +34,10 @@ import {
   INVITE_BONUS_AMOUNT,
   REWARD_UNIT,
   SupportedInviteLang,
+  captureInviteCodeFromCurrentUrl,
+  clearPendingInviteCode,
   extractGiftCode,
+  extractInviterCode,
   generateGiftBonusCode,
   generateInviterCode,
   getCycleResetThreshold,
@@ -54,6 +57,7 @@ import {
   lockOneTimeGiftGeneration,
   shareInviteApkFile,
   shareInviteText,
+  subscribeInviteStorage,
 } from '../utils/inviteStorage';
 import {
   appendAuditLog,
@@ -230,7 +234,18 @@ export function InviteGiftSection({
         maskedPhone: st.verifiedInviterMaskedPhone,
         rank: 'MEMBER',
       });
+    } else {
+      // Auto-fill inviter code detected from an invite link (?ref=APP-INV-...)
+      const captured = captureInviteCodeFromCurrentUrl();
+      const detectedAppInv = extractInviterCode(captured.code || '');
+      if (detectedAppInv) {
+        setInviterCodeInput((prev) => prev || detectedAppInv);
+      }
     }
+    const unsub = subscribeInviteStorage(() => {
+      refreshLocalInviteState();
+    });
+    return unsub;
   }, [userPhone]);
 
   useEffect(() => {
@@ -281,6 +296,15 @@ export function InviteGiftSection({
       }),
     [userName, userPhone, userRank, inviteState.inviterCodeCopyCount]
   );
+
+  // Clickable invite link that auto-detects this user's inviter code when opened
+  const inviteShareUrl = useMemo(() => {
+    const baseOrigin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : APK_DOWNLOAD_URL;
+    return `${baseOrigin}/?ref=${encodeURIComponent(myInviterCode)}`;
+  }, [myInviterCode]);
 
   // Unified Team List merging claimedRewards + deduped referredBy + adminInvitedMembers + fallback entries
   const { unifiedTeam, effectiveInvitedCount } = useMemo(() => {
@@ -404,13 +428,20 @@ export function InviteGiftSection({
     showToast('Inviter code copied!');
   };
 
+  const handleCopyInviteLink = async () => {
+    await copyToClipboardSafe(inviteShareUrl);
+    await incrementInviterCopyCount(userPhone);
+    refreshLocalInviteState();
+    showToast('Invite link copied!');
+  };
+
   const handleShareWebsiteLink = async () => {
-    const text = templates.shareWebsite(myInviterCode, APK_DOWNLOAD_URL);
+    const text = templates.shareWebsite(myInviterCode, inviteShareUrl);
     const res = await shareInviteText(text, `${APP_NAME} Invite`);
     await incrementInviterCopyCount(userPhone);
     refreshLocalInviteState();
     setShowShareDialog(false);
-    showToast(res === 'copied' ? 'Invite message copied to clipboard!' : 'Share sheet opened!');
+    showToast(res === 'copied' ? 'Invite link & message copied!' : 'Share sheet opened!');
   };
 
   const handleShareApk = async () => {
@@ -468,6 +499,7 @@ export function InviteGiftSection({
       if (!lockRes.ok) {
         setGenError(lockRes.error || 'Could not generate gift code.');
       } else {
+        clearPendingInviteCode();
         showToast('1-time return gift code generated!');
       }
       refreshLocalInviteState();
@@ -892,6 +924,25 @@ export function InviteGiftSection({
 
                     <div className="bg-slate-900 text-emerald-300 font-mono text-[11px] leading-relaxed p-3 rounded-xl break-all select-all border border-slate-800">
                       {myInviterCode}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                        Auto-Detect Invite Link
+                      </p>
+                      <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <p className="flex-1 text-[11px] font-mono text-slate-700 truncate">
+                          {inviteShareUrl}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleCopyInviteLink}
+                          className="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+                        >
+                          <Copy size={12} />
+                          Copy Link
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">

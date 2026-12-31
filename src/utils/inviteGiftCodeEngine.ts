@@ -302,6 +302,161 @@ export function extractShareBalanceCode(rawInput: string): string | null {
   return match ? match[0] : null;
 }
 
+export const PENDING_INVITE_STORAGE_KEY = 'earnova_pending_invite_code';
+
+const INVITE_QUERY_KEYS = ['ref', 'invite', 'inviteCode', 'invite_code', 'inviter', 'code', 'r'];
+
+function readParamFromSearch(search: string): string {
+  if (!search) return '';
+  try {
+    const clean = search.startsWith('?') ? search : `?${search}`;
+    const params = new URLSearchParams(clean);
+    for (const key of INVITE_QUERY_KEYS) {
+      const val = params.get(key);
+      if (val && val.trim()) {
+        return val.trim().slice(0, 256);
+      }
+    }
+  } catch {
+    // Ignore malformed query string
+  }
+  return '';
+}
+
+export function extractInviteCodeFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const fromSearch = readParamFromSearch(window.location.search || '');
+    if (fromSearch) return fromSearch;
+
+    const hash = window.location.hash || '';
+    const qIdx = hash.indexOf('?');
+    if (qIdx !== -1) {
+      const fromHash = readParamFromSearch(hash.slice(qIdx));
+      if (fromHash) return fromHash;
+    }
+
+    const tgParam = (window as any)?.Telegram?.WebApp?.initDataUnsafe?.start_param;
+    if (typeof tgParam === 'string' && tgParam.trim()) {
+      return tgParam.trim().slice(0, 256);
+    }
+  } catch {
+    // Ignore access errors
+  }
+  return '';
+}
+
+export function savePendingInviteCode(raw: string): void {
+  const cleaned = String(raw || '').trim().slice(0, 256);
+  if (!cleaned) return;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(PENDING_INVITE_STORAGE_KEY, cleaned);
+    }
+  } catch {}
+}
+
+export function getPendingInviteCode(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return (localStorage.getItem(PENDING_INVITE_STORAGE_KEY) || '').trim();
+    }
+  } catch {}
+  return '';
+}
+
+export function clearPendingInviteCode(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(PENDING_INVITE_STORAGE_KEY);
+    }
+  } catch {}
+}
+
+export function captureInviteCodeFromCurrentUrl(): { code: string; fromUrl: boolean } {
+  const urlCode = extractInviteCodeFromUrl();
+  if (urlCode) {
+    savePendingInviteCode(urlCode);
+    return { code: urlCode, fromUrl: true };
+  }
+  const saved = getPendingInviteCode();
+  return { code: saved, fromUrl: false };
+}
+
+export interface ResolvedInviteCode {
+  valid: boolean;
+  format: 'app-inv' | 'ern' | 'phone' | 'unknown';
+  code: string;
+  inviterPhone: string;
+  normalizedPhone: string;
+  inviterName?: string;
+  maskedPhone?: string;
+  rank?: string;
+}
+
+export function resolveInviteCodeToPhone(rawInput: string): ResolvedInviteCode {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) {
+    return { valid: false, format: 'unknown', code: '', inviterPhone: '', normalizedPhone: '' };
+  }
+
+  // 1. Cryptographic APP-INV-... code (preserve hyphens inside base64url payload)
+  const appInv = extractInviterCode(trimmed);
+  if (appInv) {
+    const check = verifyInviterCode(appInv, '');
+    if (check.ok === true) {
+      const norm = check.data.normalizedPhone;
+      const phone = norm.length === 9 ? `0${norm}` : check.data.phone;
+      return {
+        valid: true,
+        format: 'app-inv',
+        code: appInv,
+        inviterPhone: phone,
+        normalizedPhone: norm,
+        inviterName: check.data.name,
+        maskedPhone: check.data.maskedPhone,
+        rank: check.data.rank,
+      };
+    }
+    return { valid: false, format: 'app-inv', code: appInv, inviterPhone: '', normalizedPhone: '' };
+  }
+
+  // 2. Masked base36 ERN-... code from InviteModal
+  const ernMatch = trimmed.match(/^ERN-([A-Za-z0-9]+)$/i);
+  if (ernMatch) {
+    const decodedNum = parseInt(ernMatch[1], 36);
+    if (Number.isFinite(decodedNum) && decodedNum > 0) {
+      const decodedStr = String(decodedNum);
+      const norm = normalizeInvitePhone(decodedStr);
+      const phone = decodedStr.length === 9 ? `0${decodedStr}` : decodedStr;
+      return {
+        valid: true,
+        format: 'ern',
+        code: trimmed.toUpperCase(),
+        inviterPhone: phone,
+        normalizedPhone: norm,
+      };
+    }
+    return { valid: false, format: 'ern', code: trimmed, inviterPhone: '', normalizedPhone: '' };
+  }
+
+  // 3. Direct phone number fallback
+  const digitsOnly = trimmed.replace(/[\s\-()]/g, '');
+  if (/^\+?\d{9,15}$/.test(digitsOnly)) {
+    const norm = normalizeInvitePhone(digitsOnly);
+    const phone = norm.length === 9 ? `0${norm}` : digitsOnly.replace(/\D/g, '');
+    return {
+      valid: true,
+      format: 'phone',
+      code: phone,
+      inviterPhone: phone,
+      normalizedPhone: norm,
+    };
+  }
+
+  return { valid: false, format: 'unknown', code: trimmed, inviterPhone: '', normalizedPhone: '' };
+}
+
 // --- Family 1: Inviter Code (APP-INV-<base64url(payload || mac4)>) ---
 
 export function generateInviterCode(params: {

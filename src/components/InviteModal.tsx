@@ -46,7 +46,7 @@ export function InviteModal({ onClose, t, userPhone, currentLang = 'EN' }: Invit
   }
 
   const productionOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://earnova-app-jrl6.vercel.app';
-  const inviteLink = `${productionOrigin}?ref=${inviteCode}`;
+  const inviteLink = `${productionOrigin}/?ref=${encodeURIComponent(inviteCode)}`;
 
   // Dynamically compile the high-fidelity QR Code URL when inviteLink updates
   useEffect(() => {
