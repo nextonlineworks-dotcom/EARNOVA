@@ -1,5 +1,5 @@
 // EARNOVA High-Performance Offline Service Worker
-const CACHE_NAME = 'earnova-v4';
+const CACHE_NAME = 'earnova-v5';
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/icon.svg',
@@ -43,6 +43,7 @@ self.addEventListener('fetch', (event) => {
   if (
     url.pathname === '/sw.js' ||
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/downloads/') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/@') ||
     url.pathname.startsWith('/node_modules/')

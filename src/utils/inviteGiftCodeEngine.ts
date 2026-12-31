@@ -5,8 +5,9 @@
  */
 
 export const APP_NAME = 'EarnOva';
+export const DEFAULT_APP_ORIGIN = 'https://earnova.nextonlineworks.workers.dev';
 export const APK_FILE_NAME = 'EarnOva.apk';
-export const APK_DOWNLOAD_URL = 'https://ais-pre-beshq3vrqpzoceuuo5x435-429600460733.europe-west1.run.app';
+export const APK_DOWNLOAD_URL = '/downloads/EarnOva.apk';
 export const REGISTER_BONUS_AMOUNT = 200;
 export const INVITE_BONUS_AMOUNT = 150;
 export const JOB_INVITE_GIFT_PERCENT = 0.10;

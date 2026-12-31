@@ -67,6 +67,7 @@ import { LuckyWheelModal } from './components/LuckyWheelModal';
 import { ShareBalanceModal } from './components/ShareBalanceModal';
 import { WhiteScreenLockoutOverlay, UnlockCodeRedeemModal } from './components/WhiteScreenLockoutOverlay';
 import { InviteGiftSection, InviteGiftCreditResult } from './components/InviteGiftSection';
+import { ApkDownloadButton } from './components/ApkDownloadButton';
 import {
   INVITE_BONUS_AMOUNT,
   JOB_INVITE_GIFT_PERCENT,
@@ -2304,6 +2305,12 @@ export default function App() {
                 <h3 className="text-lg font-black italic text-white uppercase tracking-tight pt-1 leading-none">DOWNLOAD EarnOva APP</h3>
                 <p className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Install to your device for instant launch and premium access</p>
               </div>
+
+              <ApkDownloadButton
+                label="Download EarnOva.apk (Android)"
+                showReleaseFallback={false}
+                className="rounded-2xl py-3.5 text-[11px] font-black uppercase tracking-wider shadow-lg shadow-blue-500/20"
+              />
 
               {/* Responsive custom instruction bento layout */}
               <div className="bg-white/5 border border-white/5 rounded-2xl p-4 text-left space-y-4">

@@ -25,9 +25,9 @@ import { collection, doc, getDoc, getDocs, increment, updateDoc, arrayUnion } fr
 import { db, getUserDocId } from '../lib/firebase';
 import { cn } from '../lib/utils';
 import {
-  APK_DOWNLOAD_URL,
   APK_FILE_NAME,
   APP_NAME,
+  DEFAULT_APP_ORIGIN,
   CYCLE_RESET_THRESHOLDS,
   GIFT_PREFIX,
   INVITER_PREFIX,
@@ -68,6 +68,7 @@ import {
   normalizePhoneDigits,
 } from '../utils/verificationEngine';
 import { claimGiftCodeRemote, syncAuditLog } from '../utils/offlineSync';
+import { ApkDownloadButton } from './ApkDownloadButton';
 
 const VALID_STATIC_CODES: Record<string, number> = {
   EARNOVA2026: 200,
@@ -302,7 +303,7 @@ export function InviteGiftSection({
     const baseOrigin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
-        : APK_DOWNLOAD_URL;
+        : DEFAULT_APP_ORIGIN;
     return `${baseOrigin}/?ref=${encodeURIComponent(myInviterCode)}`;
   }, [myInviterCode]);
 
@@ -850,13 +851,7 @@ export function InviteGiftSection({
                 </p>
               </div>
               {gateCheck.os === 'android' && (
-                <a
-                  href={APK_DOWNLOAD_URL}
-                  className="inline-flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-sm hover:bg-blue-700"
-                >
-                  <Download size={16} />
-                  Download {APK_FILE_NAME}
-                </a>
+                <ApkDownloadButton label={`Download ${APK_FILE_NAME}`} />
               )}
             </div>
           ) : (
