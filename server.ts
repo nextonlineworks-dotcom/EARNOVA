@@ -28,12 +28,54 @@ function getLatestMtime(dir: string): number {
   return latest;
 }
 
+function buildAllowedOrigins(): Set<string> {
+  const defaults = ['https://earnova.nextonlineworks.workers.dev'];
+  const configured = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowed = new Set<string>();
+  for (const raw of [...defaults, ...configured]) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        allowed.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origin entry
+    }
+  }
+  return allowed;
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
+  const allowedOrigins = buildAllowedOrigins();
 
   // JSON parsing (raised limit to support optional base64 receipt screenshots)
   app.use(express.json({ limit: "5mb" }));
+
+  // Strict allowlist CORS for approved static hosts (never wildcard *)
+  app.use("/api", (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
+      res.setHeader("Access-Control-Max-Age", "86400");
+    }
+    if (req.method === "OPTIONS") {
+      if (origin && allowedOrigins.has(origin)) {
+        res.status(204).end();
+      } else {
+        res.status(403).end();
+      }
+      return;
+    }
+    next();
+  });
 
   // API routes can be added here
   app.get("/api/version", (req, res) => {

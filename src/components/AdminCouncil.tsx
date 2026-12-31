@@ -78,6 +78,7 @@ import {
   normalizeInvitePhone,
 } from '../utils/inviteGiftCodeEngine';
 import { generateRealisticAdminMember } from '../utils/inviteStorage';
+import { apiUrl } from '../lib/apiConfig';
 
 function cleanPhoneTo9Digits(phone: string): string {
   if (!phone) return '';
@@ -1531,7 +1532,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
     WebApp.HapticFeedback.impactOccurred('medium');
 
     try {
-      const res = await fetch("/api/admin/distribute-salaries", {
+      const res = await fetch(apiUrl("/api/admin/distribute-salaries"), {
         method: "POST"
       });
       const data = await res.json();

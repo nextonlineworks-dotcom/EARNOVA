@@ -2,6 +2,8 @@
 // Supports documents, subcollections, queries, real-time onSnapshot listeners
 // (including cross-tab storage sync), Timestamps, and FieldValue sentinels.
 
+import { apiUrl } from './apiConfig';
+
 const STORAGE_KEY = 'earnova_local_db_v1';
 const LEGACY_PROFILES_KEY = 'earnova_local_profiles';
 const LOGGED_IN_PHONE_KEY = 'earnova_logged_in_phone';
@@ -343,7 +345,7 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: controller.signal, cache: 'no-store' });
+    return await fetch(apiUrl(url), { ...init, signal: controller.signal, cache: 'no-store' });
   } finally {
     clearTimeout(timer);
   }

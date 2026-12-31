@@ -87,6 +87,7 @@ import aboutBooksBg from './assets/images/about_books_bg_1798706276642.jpg';
 import { toPng } from 'html-to-image';
 import { TRANSLATIONS, Language } from './translations';
 import { auth, db, handleFirestoreError, OperationType, getUserDocId, isUserAdmin, logoutUser } from './lib/firebase';
+import { apiUrl } from './lib/apiConfig';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot, getDoc, setDoc, collection, query, where } from 'firebase/firestore';
 import bannerDigitalImg from './assets/images/earnlink_banner_digital_1798397777301.jpg';
@@ -343,7 +344,7 @@ export default function App() {
       if (isChecking) return;
       isChecking = true;
       try {
-        const response = await fetch('/api/version');
+        const response = await fetch(apiUrl('/api/version'));
         if (response.ok) {
           const data = await response.json();
           if (data && data.version) {

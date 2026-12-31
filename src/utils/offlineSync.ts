@@ -6,6 +6,7 @@ import {
   SystemConfigData,
   mergeUsedCodes,
 } from './verificationEngine';
+import { apiUrl } from '../lib/apiConfig';
 
 // Admin session token kept strictly in JS memory (never localStorage)
 let adminBearerToken: string | null = null;
@@ -28,7 +29,7 @@ function authHeaders(): HeadersInit {
 
 async function safeFetchJson<T>(url: string, init?: RequestInit): Promise<T | null> {
   try {
-    const res = await fetch(url, init);
+    const res = await fetch(apiUrl(url), init);
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -42,7 +43,7 @@ export async function fetchGateStatus(): Promise<{ configured: boolean; source: 
 
 export async function setupServerAdminGate(pin: string): Promise<{ ok: boolean; token?: string; error?: string }> {
   try {
-    const res = await fetch('/api/admin/gate-setup', {
+    const res = await fetch(apiUrl('/api/admin/gate-setup'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pin }),
@@ -58,7 +59,7 @@ export async function setupServerAdminGate(pin: string): Promise<{ ok: boolean; 
 
 export async function verifyServerAdminGate(pin: string): Promise<{ ok: boolean; token?: string; error?: string; offline?: boolean }> {
   try {
-    const res = await fetch('/api/admin/gate-verify', {
+    const res = await fetch(apiUrl('/api/admin/gate-verify'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pin }),
@@ -77,7 +78,7 @@ export async function lockServerAdminGate(): Promise<void> {
   setAdminBearerToken(null);
   if (!token) return;
   try {
-    await fetch('/api/admin/gate-lock', {
+    await fetch(apiUrl('/api/admin/gate-lock'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     });
