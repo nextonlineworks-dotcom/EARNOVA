@@ -1908,9 +1908,12 @@ export default function App() {
 
   if (isLoadingAuth) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-gray-50 select-none">
-        <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
-        <p className="mt-4 text-[10px] font-black uppercase tracking-widest text-gray-400">CONNECTING TO SECURE VAULT...</p>
+      <div className="flex flex-col items-center justify-center h-screen bg-[#0E1322] select-none gap-4">
+        <div className="w-22 h-22 rounded-[22px] bg-gradient-to-br from-blue-500 to-blue-800 flex items-center justify-center shadow-2xl shadow-blue-600/35 p-3">
+          <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-contain rounded-xl" />
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-white">EarnOva</h1>
+        <Loader2 className="w-5 h-5 text-blue-400 animate-spin mt-1" />
       </div>
     );
   }
@@ -2295,8 +2298,8 @@ export default function App() {
               </div>
 
               <div className="space-y-1.5 pt-2">
-                <div className="w-16 h-16 bg-gradient-to-tr from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-xl shadow-blue-500/20">
-                  <span className="text-2xl font-black text-white italic">EO</span>
+                <div className="w-16 h-16 bg-gradient-to-tr from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-xl shadow-blue-500/20 overflow-hidden">
+                  <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
                 </div>
                 <h3 className="text-lg font-black italic text-white uppercase tracking-tight pt-1 leading-none">DOWNLOAD EarnOva APP</h3>
                 <p className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Install to your device for instant launch and premium access</p>
@@ -2542,8 +2545,8 @@ function Header({ onAction, currentLang, setCurrentLang, t }: { onAction: (a: st
     <header className="flex-shrink-0 z-[60] bg-white/95 backdrop-blur-md border-b border-slate-200/70">
       <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
       <div className="flex items-center gap-2 shrink-0">
-        <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-extrabold text-xs tracking-tight">
-          EO
+        <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center overflow-hidden shadow-sm">
+          <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
         </div>
         <span className="text-slate-900 font-bold text-lg tracking-tight whitespace-nowrap">EarnOva</span>
       </div>

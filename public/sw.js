@@ -1,7 +1,11 @@
 // EARNOVA High-Performance Offline Service Worker
-const CACHE_NAME = 'earnova-v3';
+const CACHE_NAME = 'earnova-v4';
 const ASSETS_TO_CACHE = [
-  '/manifest.json'
+  '/manifest.json',
+  '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/apple-touch-icon.png'
 ];
 
 // Install Event - Pre-cache critical Shell Assets

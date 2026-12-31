@@ -482,8 +482,8 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/35" />
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <div className="w-9 h-9 bg-white text-slate-900 rounded-xl flex items-center justify-center font-extrabold text-sm tracking-tight">
-            EO
+          <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center overflow-hidden shadow-md">
+            <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
           </div>
           <span className="font-bold text-xl tracking-tight text-white">EarnOva</span>
         </div>
@@ -507,8 +507,8 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
       {/* Language Selector in Header */}
       <div className="flex justify-between lg:justify-end items-center relative z-50">
         <div className="flex lg:hidden items-center gap-2">
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-extrabold text-xs tracking-tight">
-            EO
+          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center overflow-hidden shadow-sm">
+            <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
           </div>
           <span className="text-slate-900 font-bold text-lg tracking-tight">EarnOva</span>
         </div>
