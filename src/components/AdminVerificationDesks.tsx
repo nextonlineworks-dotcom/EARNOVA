@@ -51,6 +51,7 @@ import {
   formatExpiryRemaining,
   formatPhoneDisplay,
   generateSignedAmountCode,
+  generateSignedRejectCode,
   generateUnlockCode,
   getAuditLogs,
   getCodeLedger,
@@ -58,12 +59,16 @@ import {
   getIssuedGiftCodes,
   getLocalAdminGateHash,
   getLocalSystemConfig,
+  getPaidWithdrawalOrders,
   getUnlockCodes,
   getUsedCodes,
   isAdminExemptPhone,
   isForbiddenUniversalPhone,
+  markWithdrawalOrderPaid,
   normalizeCodeKey,
+  normalizePaymentRef,
   normalizePhoneDigits,
+  PaidWithdrawalOrderRecord,
   recordUsedPhone,
   removeIssuedGiftCode,
   saveCodeToLedger,
@@ -265,7 +270,7 @@ export const AdminGateScreen: React.FC<AdminGateScreenProps> = ({
           </h2>
           <p className="text-xs text-slate-400 mt-1">
             {mode === 'setup'
-              ? 'Protect the EarnOva Administration Console with a SHA-256 PIN.'
+              ? "Protect the Sunshine's Library Administration Console with a SHA-256 PIN."
               : 'Enter your Admin Gate PIN or password to continue.'}
           </p>
           {source === 'env' && (
@@ -423,6 +428,11 @@ export const GeneratedCodeLedger: React.FC<GeneratedCodeLedgerProps> = ({
                     <span className="font-mono text-sm font-black text-white tracking-wider">
                       {item.code}
                     </span>
+                    {item.action === 'reject' && (
+                      <span className="px-2 py-0.5 rounded border text-[9px] font-black bg-rose-500/25 text-rose-300 border-rose-500/40">
+                        REJECT
+                      </span>
+                    )}
                     <span className={`px-2 py-0.5 rounded border text-[9px] font-black ${badgeClass}`}>
                       {status}
                     </span>
@@ -457,6 +467,7 @@ interface AmountCodeGeneratorCardProps {
   generatedCodes: GeneratedCodeEntry[];
   usedCodes: string[];
   onCodeGenerated: (entry: GeneratedCodeEntry) => void;
+  onMarkOrderPaid?: (payload: { ref: string; txId?: string; paidAt: number }) => void;
   prefill?: { phone: string; amount: string; ref: string; txId?: string } | null;
 }
 
@@ -467,6 +478,7 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
   generatedCodes,
   usedCodes,
   onCodeGenerated,
+  onMarkOrderPaid,
   prefill,
 }) => {
   const [phone, setPhone] = useState('');
@@ -476,10 +488,15 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
     kind === 'withdrawal' ? WITHDRAW_VERIFY_TTL_MINUTES : 1440
   );
   const [latestCode, setLatestCode] = useState<GeneratedCodeEntry | null>(null);
+  const [codeAction, setCodeAction] = useState<'approve' | 'reject'>('approve');
   const [error, setError] = useState('');
   const [orderInput, setOrderInput] = useState('');
   const [decodedOrder, setDecodedOrder] = useState<VerifyWithdrawalOrderCodeResult | null>(null);
   const [tickMs, setTickMs] = useState(() => Date.now());
+  const [paidOrders, setPaidOrders] = useState<Record<string, PaidWithdrawalOrderRecord>>(() =>
+    getPaidWithdrawalOrders()
+  );
+  const [markingPaidRef, setMarkingPaidRef] = useState<string | null>(null);
 
   useEffect(() => {
     if (kind !== 'withdrawal') return;
@@ -519,19 +536,35 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
     }
   };
 
-  const issueVerifyCode = (targetPhone: string, targetAmount: number, targetRef: string, ttlMin: number) => {
-    const signed = generateSignedAmountCode({
-      phone: targetPhone,
-      amount: targetAmount,
-      ref: targetRef,
-      expiryMinutes: ttlMin,
-    });
+  const issueVerifyCode = (
+    targetPhone: string,
+    targetAmount: number,
+    targetRef: string,
+    ttlMin: number,
+    action: 'approve' | 'reject' = 'approve'
+  ) => {
+    const signed =
+      action === 'reject'
+        ? generateSignedRejectCode({
+            phone: targetPhone,
+            amount: targetAmount,
+            ref: targetRef,
+            kind,
+            expiryMinutes: ttlMin,
+          })
+        : generateSignedAmountCode({
+            phone: targetPhone,
+            amount: targetAmount,
+            ref: targetRef,
+            expiryMinutes: ttlMin,
+          });
     const displayPhone = formatPhoneDisplay(targetPhone);
     const entry: GeneratedCodeEntry = {
-      id: `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `${kind}_${action}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       code: signed.code,
       normalizedCode: signed.normalizedCode,
       kind,
+      action,
       phone: displayPhone,
       normalizedPhone: signed.normalizedPhone,
       amount: signed.roundedAmount,
@@ -546,11 +579,19 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
     saveCodeToLedger(entry);
     recordUsedPhone(displayPhone);
     syncGeneratedCode(entry).catch(() => {});
+    const actionType =
+      action === 'reject'
+        ? kind === 'recharge'
+          ? 'RECHARGE_REJECT_CODE_GENERATED'
+          : 'WITHDRAW_REJECT_CODE_GENERATED'
+        : kind === 'recharge'
+        ? 'RECHARGE_CODE_GENERATED'
+        : 'WITHDRAW_RELEASE_CODE_GENERATED';
     const audit = appendAuditLog({
       phone: displayPhone,
-      actionType: kind === 'recharge' ? 'RECHARGE_CODE_GENERATED' : 'WITHDRAW_RELEASE_CODE_GENERATED',
-      description: `Signed ${kind} code ${entry.code} (${ttlMin}m expiry) for ETB ${entry.amount} (Ref: ${entry.ref})`,
-      metadata: { code: entry.code, amount: entry.amount, ref: entry.ref, expiryMinutes: ttlMin },
+      actionType,
+      description: `Signed ${action.toUpperCase()} ${kind} code ${entry.code} (${ttlMin}m expiry) for ETB ${entry.amount} (Ref: ${entry.ref})`,
+      metadata: { code: entry.code, amount: entry.amount, ref: entry.ref, expiryMinutes: ttlMin, action },
     });
     syncAuditLog(audit).catch(() => {});
     setLatestCode(entry);
@@ -562,9 +603,115 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
     setError('');
     try {
       const effectiveTtl = kind === 'withdrawal' ? WITHDRAW_VERIFY_TTL_MINUTES : expiryMinutes;
-      issueVerifyCode(phone, numericAmount, ref, effectiveTtl);
+      issueVerifyCode(phone, numericAmount, ref, effectiveTtl, codeAction);
     } catch (err: any) {
-      setError(err?.message || 'Failed to generate verification code.');
+      setError(err?.message || 'Failed to generate code.');
+    }
+  };
+
+  const findMatchingWithdrawalTx = (targetRef: string, targetPhone: string, targetAmount: number) => {
+    const normRef = normalizePaymentRef(targetRef || '');
+    const normPhone = normalizePhoneDigits(targetPhone || '');
+    if (normRef) {
+      const byRef = transactions.find((tx) => {
+        const txRef = normalizePaymentRef(
+          tx.orderRef || tx.taxFtCode || tx.taxReference || tx.transactionId || ''
+        );
+        return txRef && txRef === normRef;
+      });
+      if (byRef) return byRef;
+    }
+    if (prefill?.txId && (!normRef || normalizePaymentRef(prefill.ref || '') === normRef)) {
+      const byPrefill = transactions.find((tx) => tx.id === prefill.txId);
+      if (byPrefill) return byPrefill;
+    }
+    if (normPhone && targetAmount > 0) {
+      const matches = transactions.filter((tx) => {
+        const status = String(tx.status || '').toLowerCase();
+        if (status === 'rejected') return false;
+        const txPhone = normalizePhoneDigits(tx.phone || tx.userPhone || tx.userId || '');
+        return txPhone === normPhone && Math.round(Number(tx.amount) || 0) === Math.round(targetAmount);
+      });
+      const pendingMatch = matches.find((tx) => {
+        const s = String(tx.status || '').toLowerCase();
+        return s === 'pending' || s === 'tax_submitted';
+      });
+      return pendingMatch || matches[0];
+    }
+    return undefined;
+  };
+
+  const getPaidStatus = (targetRef: string, targetPhone: string, targetAmount: number): { paid: boolean; paidAt?: number; txId?: string } => {
+    const normRef = normalizePaymentRef(targetRef || '');
+    if (normRef && paidOrders[normRef]) {
+      return { paid: true, paidAt: paidOrders[normRef].paidAt, txId: paidOrders[normRef].txId };
+    }
+    const tx = findMatchingWithdrawalTx(targetRef, targetPhone, targetAmount);
+    if (tx) {
+      const s = String(tx.status || '').toLowerCase();
+      if (s === 'successful' || s === 'approved' || tx.paidAt) {
+        return { paid: true, paidAt: tx.paidAt || undefined, txId: tx.id };
+      }
+    }
+    return { paid: false, txId: tx?.id };
+  };
+
+  const hasGeneratedCodeForRef = (targetRef: string) => {
+    const normRef = normalizePaymentRef(targetRef || '');
+    if (!normRef) return false;
+    return generatedCodes.some(
+      (g) => g.kind === 'withdrawal' && g.action !== 'reject' && normalizePaymentRef(g.ref) === normRef
+    );
+  };
+
+  const handleMarkOrderPaid = async (params: {
+    ref: string;
+    phone: string;
+    amount: number;
+    netAmount?: number;
+    accountNumber?: string;
+    fullName?: string;
+    code?: string;
+  }) => {
+    const normRef = normalizePaymentRef(params.ref || '');
+    if (!normRef) return;
+    setMarkingPaidRef(normRef);
+    setError('');
+    try {
+      const matchedTx = findMatchingWithdrawalTx(normRef, params.phone, params.amount);
+      const paidAt = Date.now();
+      if (matchedTx?.id) {
+        await updateDoc(doc(db, 'withdrawals', matchedTx.id), {
+          status: 'successful',
+          paidAt,
+          orderRef: matchedTx.orderRef || normRef,
+        });
+      }
+      const next = markWithdrawalOrderPaid({
+        ref: normRef,
+        phone: formatPhoneDisplay(params.phone) || params.phone,
+        amount: params.amount,
+        netAmount: params.netAmount,
+        accountNumber: params.accountNumber,
+        fullName: params.fullName,
+        paidAt,
+        code: params.code,
+        txId: matchedTx?.id,
+      });
+      setPaidOrders(next);
+      const audit = appendAuditLog({
+        userId: matchedTx?.userId,
+        phone: formatPhoneDisplay(params.phone) || params.phone,
+        actionType: 'WITHDRAWAL_MARKED_PAID',
+        description: `Marked verified withdrawal order ${normRef} as PAID (ETB ${(params.netAmount ?? params.amount).toLocaleString()}).`,
+        metadata: { ref: normRef, txId: matchedTx?.id, amount: params.amount, netAmount: params.netAmount },
+      });
+      syncAuditLog(audit).catch(() => {});
+      onMarkOrderPaid?.({ ref: normRef, txId: matchedTx?.id, paidAt });
+    } catch (err: any) {
+      setError(err?.message || 'Could not mark withdrawal as paid.');
+    } finally {
+      setMarkingPaidRef(null);
     }
   };
 
@@ -621,24 +768,54 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
             const d = decodedOrder.data;
             const liveExpired = Math.floor(tickMs / 1000) > d.expiryUnix;
             const validNow = decodedOrder.valid && !liveExpired;
+            const paidStatus = getPaidStatus(d.ref, d.phone, d.amount);
+            const codeIssued =
+              hasGeneratedCodeForRef(d.ref) ||
+              (latestCode?.action !== 'reject' &&
+                normalizePaymentRef(latestCode?.ref || '') === normalizePaymentRef(d.ref));
+            const isBusy = markingPaidRef === normalizePaymentRef(d.ref);
             return (
               <div
                 className={`p-3.5 rounded-xl border space-y-2.5 ${
-                  validNow
+                  paidStatus.paid
+                    ? 'bg-sky-500/10 border-sky-500/40'
+                    : validNow
                     ? 'bg-emerald-500/10 border-emerald-500/30'
                     : 'bg-rose-500/10 border-rose-500/30'
                 }`}
               >
+                {paidStatus.paid && (
+                  <div className="p-2.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200 flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5" />
+                      ALREADY PAID — Do not send payment again
+                    </span>
+                    {paidStatus.paidAt && (
+                      <span className="text-[9px] font-mono text-emerald-100/80 shrink-0">
+                        {new Date(paidStatus.paidAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`text-[10px] font-black uppercase tracking-wider ${
-                      validNow ? 'text-emerald-300' : 'text-rose-300'
+                      paidStatus.paid
+                        ? 'text-sky-300'
+                        : validNow
+                        ? 'text-emerald-300'
+                        : 'text-rose-300'
                     }`}
                   >
-                    {validNow ? 'Valid Withdrawal Order' : 'Order Expired (30 Min Limit)'}
+                    {paidStatus.paid
+                      ? 'Withdrawal Order Paid'
+                      : validNow
+                      ? 'Valid Withdrawal Order'
+                      : 'Order Expired (30 Min Limit)'}
                   </span>
                   <span className="font-mono text-[11px] font-black text-white">
-                    {validNow ? `${formatCountdownMMSS(d.expiryUnix, tickMs)} left` : 'EXPIRED'}
+                    {paidStatus.paid ? 'PAID' : validNow ? `${formatCountdownMMSS(d.expiryUnix, tickMs)} left` : 'EXPIRED'}
                   </span>
                 </div>
 
@@ -682,22 +859,64 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                   </div>
                 </div>
 
-                {validNow && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError('');
-                      try {
-                        issueVerifyCode(d.phone, d.amount, d.ref, WITHDRAW_VERIFY_TTL_MINUTES);
-                      } catch (err: any) {
-                        setError(err?.message || 'Failed to generate 10-min verify code.');
-                      }
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Key className="w-3.5 h-3.5" />
-                    Generate 10-Min Verify Code for This Order
-                  </button>
+                {!paidStatus.paid && validNow && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError('');
+                          try {
+                            issueVerifyCode(d.phone, d.amount, d.ref, WITHDRAW_VERIFY_TTL_MINUTES, 'approve');
+                          } catch (err: any) {
+                            setError(err?.message || 'Failed to generate 10-min verify code.');
+                          }
+                        }}
+                        className="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Key className="w-3.5 h-3.5 shrink-0" />
+                        {codeIssued ? 'Regenerate Verify Code' : 'Generate Verify Code'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError('');
+                          try {
+                            issueVerifyCode(d.phone, d.amount, d.ref, WITHDRAW_VERIFY_TTL_MINUTES, 'reject');
+                          } catch (err: any) {
+                            setError(err?.message || 'Failed to generate reject code.');
+                          }
+                        }}
+                        className="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5 shrink-0" />
+                        Generate Reject Code
+                      </button>
+                    </div>
+
+                    {codeIssued && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleMarkOrderPaid({
+                            ref: d.ref,
+                            phone: d.phone,
+                            amount: d.amount,
+                            netAmount: d.netAmount,
+                            accountNumber: d.accountNumber,
+                            fullName: d.fullName,
+                            code: latestCode?.code,
+                          })
+                        }
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" />
+                        {isBusy ? 'Marking as Paid...' : 'Paid (Mark Payment Complete)'}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             );
@@ -725,6 +944,33 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
         </div>
 
         <form onSubmit={handleGenerate} className="space-y-3">
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-950/90 border border-white/10 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setCodeAction('approve')}
+              className={`py-2 rounded-lg text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                codeAction === 'approve'
+                  ? kind === 'recharge'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-amber-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Approve Code
+            </button>
+            <button
+              type="button"
+              onClick={() => setCodeAction('reject')}
+              className={`py-2 rounded-lg text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                codeAction === 'reject'
+                  ? 'bg-rose-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Reject Code
+            </button>
+          </div>
+
           <AdminPhonePicker
             value={phone}
             onChange={setPhone}
@@ -804,32 +1050,83 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
           <button
             type="submit"
             className={`w-full py-2.5 rounded-xl text-xs font-black text-white flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-              kind === 'recharge'
+              codeAction === 'reject'
+                ? 'bg-rose-600 hover:bg-rose-500'
+                : kind === 'recharge'
                 ? 'bg-emerald-600 hover:bg-emerald-500'
                 : 'bg-amber-600 hover:bg-amber-500'
             }`}
           >
-            <Key className="w-3.5 h-3.5" />
-            <span>Generate Verification Code</span>
+            {codeAction === 'reject' ? <X className="w-3.5 h-3.5" /> : <Key className="w-3.5 h-3.5" />}
+            <span>
+              {codeAction === 'reject'
+                ? `Generate ${kind === 'recharge' ? 'Deposit' : 'Withdrawal'} Reject Code`
+                : 'Generate Verification Code'}
+            </span>
           </button>
         </form>
 
-        {latestCode && (
-          <div className="mt-4 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
-                Signed Code Ready
+        {latestCode && (() => {
+          const isReject = latestCode.action === 'reject';
+          const paidStatus =
+            kind === 'withdrawal' && !isReject
+              ? getPaidStatus(latestCode.ref, latestCode.phone, latestCode.amount)
+              : { paid: false };
+          const isBusy = markingPaidRef === normalizePaymentRef(latestCode.ref);
+          return (
+            <div
+              className={`mt-4 p-3.5 rounded-xl bg-slate-950/70 border space-y-3 ${
+                isReject ? 'border-rose-500/40' : 'border-emerald-500/30'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div
+                    className={`text-[10px] font-black uppercase tracking-wider ${
+                      isReject ? 'text-rose-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {isReject ? 'Reject Code Ready' : 'Signed Code Ready'}
+                  </div>
+                  <div className="font-mono text-lg font-black text-white tracking-widest mt-0.5">
+                    {latestCode.code}
+                  </div>
+                  <div className="text-[10px] text-slate-300 mt-0.5">
+                    {latestCode.phone} • ETB {latestCode.amount.toLocaleString()} • {formatExpiryRemaining(latestCode.expiryUnix)}
+                  </div>
+                </div>
+                <CopyChip text={latestCode.code} label="Copy Code" />
               </div>
-              <div className="font-mono text-lg font-black text-white tracking-widest mt-0.5">
-                {latestCode.code}
-              </div>
-              <div className="text-[10px] text-slate-300 mt-0.5">
-                {latestCode.phone} • ETB {latestCode.amount.toLocaleString()} • {formatExpiryRemaining(latestCode.expiryUnix)}
-              </div>
+
+              {kind === 'withdrawal' && !isReject && (
+                paidStatus.paid ? (
+                  <div className="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-black uppercase flex items-center justify-center gap-1.5">
+                    <Check className="w-4 h-4" />
+                    Paid — Payment Recorded
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() =>
+                      handleMarkOrderPaid({
+                        ref: latestCode.ref,
+                        phone: latestCode.phone,
+                        amount: latestCode.amount,
+                        netAmount: latestCode.amount - (latestCode.taxAmount || 0),
+                        code: latestCode.code,
+                      })
+                    }
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                    {isBusy ? 'Marking as Paid...' : 'Paid (Mark Payment Complete)'}
+                  </button>
+                )
+              )}
             </div>
-            <CopyChip text={latestCode.code} label="Copy Code" />
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       <GeneratedCodeLedger
@@ -1760,10 +2057,48 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
             <input
               type="text"
               maxLength={3}
-              value={config.brandMonogram || 'EO'}
+              value={config.brandMonogram || 'SL'}
               onChange={(e) => setConfig({ ...config, brandMonogram: e.target.value.toUpperCase() })}
               className="w-full px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white"
             />
+          </div>
+        </div>
+
+        <div className="mt-4 pt-3 border-t border-white/10 space-y-2.5">
+          <div className="text-[10px] font-black uppercase text-slate-400">
+            Support &amp; Community Telegram Links
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-1">Telegram Support 1</label>
+              <input
+                type="text"
+                value={config.telegramSupport1Url || ''}
+                onChange={(e) => setConfig({ ...config, telegramSupport1Url: e.target.value })}
+                placeholder="https://t.me/..."
+                className="w-full px-2.5 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-1">Telegram Support 2</label>
+              <input
+                type="text"
+                value={config.telegramSupport2Url || ''}
+                onChange={(e) => setConfig({ ...config, telegramSupport2Url: e.target.value })}
+                placeholder="https://t.me/..."
+                className="w-full px-2.5 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 mb-1">Telegram Channel</label>
+              <input
+                type="text"
+                value={config.telegramChannelUrl || ''}
+                onChange={(e) => setConfig({ ...config, telegramChannelUrl: e.target.value })}
+                placeholder="https://t.me/..."
+                className="w-full px-2.5 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white"
+              />
+            </div>
           </div>
         </div>
 

@@ -36,7 +36,9 @@ import {
   markLedgerCodeUsed,
   markUnlockCodeUsed,
   verifySignedAmountCode,
+  verifySignedRejectCode,
   verifyUnlockCode,
+  isRejectCodeInput,
 } from '../utils/verificationEngine';
 import { redeemUnlockCodeRemote, syncAuditLog, syncUsedCode } from '../utils/offlineSync';
 
@@ -207,6 +209,69 @@ export function FinancialRecordModal({
     const amount = Number(item.amount) || 0;
 
     setVerifyingId(item.id);
+    if (isRejectCodeInput(rawCode)) {
+      const rej = verifySignedRejectCode({
+        code: rawCode,
+        phone: phoneToVerify,
+        amount,
+        ref: refToVerify,
+        kind: 'recharge',
+        usedCodes: getUsedCodes(),
+      });
+      if (!rej.valid || !rej.matchedCode) {
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: rej.reason || 'Invalid reject code.' },
+        }));
+        setVerifyingId(null);
+        return;
+      }
+      try {
+        const latestSnap = await getDoc(doc(db, 'recharges', item.id));
+        const curStatus = latestSnap.exists() ? String(latestSnap.data()?.status || '').toLowerCase() : '';
+        if (curStatus === 'approved' || curStatus === 'rejected') {
+          setCodeFeedback((prev) => ({
+            ...prev,
+            [item.id]: { ok: false, msg: `This recharge is already ${curStatus}.` },
+          }));
+          return;
+        }
+        markCodeUsed(rej.matchedCode);
+        markLedgerCodeUsed(rej.matchedCode, phoneToVerify);
+        await updateDoc(doc(db, 'recharges', item.id), {
+          status: 'rejected',
+          rejectedCode: rej.formattedCode || rej.matchedCode,
+          rejectedAt: Date.now(),
+        });
+        syncUsedCode(rej.matchedCode, phoneToVerify).catch(() => {});
+        const audit = appendAuditLog({
+          userId: uid,
+          phone: phoneToVerify,
+          actionType: 'DEPOSIT_REJECTED_BY_CODE',
+          description: `Deposit ${item.id} rejected with code ${rej.formattedCode || rej.matchedCode} (ETB ${amount}).`,
+          actor: 'user',
+        });
+        syncAuditLog(audit).catch(() => {});
+        setRecharges((prev) =>
+          prev.map((r) => (r.id === item.id ? { ...r, status: 'rejected', rejectedCode: rej.formattedCode } : r))
+        );
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: 'Deposit rejected by verification code.' },
+        }));
+        setCodeInputs((prev) => ({ ...prev, [item.id]: '' }));
+        WebApp.HapticFeedback.notificationOccurred('error');
+      } catch {
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: 'Could not update deposit record. Please try again.' },
+        }));
+      } finally {
+        setVerifyingId(null);
+      }
+      return;
+    }
+
     const res = verifySignedAmountCode({
       code: rawCode,
       phone: phoneToVerify,
@@ -345,6 +410,81 @@ export function FinancialRecordModal({
       item.taxReference ||
       item.transactionId ||
       `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
+
+    if (isRejectCodeInput(rawCode)) {
+      const rej = verifySignedRejectCode({
+        code: rawCode,
+        phone: phoneToVerify,
+        amount: Number(item.amount) || 0,
+        ref: refToVerify,
+        kind: 'withdrawal',
+        usedCodes: getUsedCodes(),
+      });
+      if (!rej.valid || !rej.matchedCode) {
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: rej.reason || 'Invalid reject code.' },
+        }));
+        setVerifyingId(null);
+        return;
+      }
+      try {
+        const wRef = doc(db, 'withdrawals', item.id);
+        const wSnap = await getDoc(wRef);
+        const wData = wSnap.exists() ? wSnap.data() : item;
+        const curStatus = String(wData?.status || '').toLowerCase();
+        if (curStatus === 'rejected' || curStatus === 'approved' || curStatus === 'successful') {
+          setCodeFeedback((prev) => ({
+            ...prev,
+            [item.id]: { ok: false, msg: `This withdrawal is already ${curStatus}.` },
+          }));
+          return;
+        }
+        const refundAmt = Number(wData?.amount ?? item.amount) || 0;
+        const walletUpper = String(wData?.wallet || item.wallet || 'INCOME').toUpperCase();
+        const walletField = walletUpper === 'PERSONAL' ? 'personal' : 'income';
+        markCodeUsed(rej.matchedCode);
+        markLedgerCodeUsed(rej.matchedCode, phoneToVerify);
+        await updateDoc(wRef, {
+          status: 'rejected',
+          rejectedCode: rej.formattedCode || rej.matchedCode,
+          rejectedAt: Date.now(),
+        });
+        if (uid && refundAmt > 0) {
+          await setDoc(doc(db, 'users', uid), { [walletField]: increment(refundAmt) }, { merge: true });
+        }
+        syncUsedCode(rej.matchedCode, phoneToVerify).catch(() => {});
+        const audit = appendAuditLog({
+          userId: uid,
+          phone: phoneToVerify,
+          actionType: 'WITHDRAWAL_REJECTED_BY_CODE',
+          description: `Withdrawal ${item.id} rejected with code ${rej.formattedCode || rej.matchedCode} and refunded ETB ${refundAmt} to ${walletUpper} wallet.`,
+          actor: 'user',
+        });
+        syncAuditLog(audit).catch(() => {});
+        setWithdrawals((prev) =>
+          prev.map((w) => (w.id === item.id ? { ...w, status: 'rejected', rejectedCode: rej.formattedCode } : w))
+        );
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: {
+            ok: false,
+            msg: `Withdrawal rejected. ETB ${refundAmt.toLocaleString()} refunded to your ${walletUpper} wallet.`,
+          },
+        }));
+        setCodeInputs((prev) => ({ ...prev, [item.id]: '' }));
+        WebApp.HapticFeedback.notificationOccurred('error');
+      } catch {
+        setCodeFeedback((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: 'Could not update withdrawal status.' },
+        }));
+      } finally {
+        setVerifyingId(null);
+      }
+      return;
+    }
+
     const res = verifySignedAmountCode({
       code: rawCode,
       phone: phoneToVerify,

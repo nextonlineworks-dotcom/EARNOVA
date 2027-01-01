@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Clock, CheckCircle2, AlertCircle, ArrowDownLeft, Wallet, ShieldCheck, Headset, ChevronDown } from 'lucide-react';
 import { db, auth, getUserDocId } from '../lib/firebase';
-import { collection, query, where, getDocs, limit, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, limit, doc, getDoc, updateDoc, setDoc, increment } from 'firebase/firestore';
 import { cn } from '../lib/utils';
 import {
   appendAuditLog,
@@ -11,7 +11,9 @@ import {
   markLedgerCodeUsed,
   markUnlockCodeUsed,
   verifySignedAmountCode,
+  verifySignedRejectCode,
   verifyUnlockCode,
+  isRejectCodeInput,
 } from '../utils/verificationEngine';
 import { pullUsedCodesFromServer, redeemUnlockCodeRemote, syncAuditLog, syncUsedCode } from '../utils/offlineSync';
 
@@ -200,6 +202,86 @@ export function WithdrawalHistoryModal({ isOpen, onClose, onContactSupport }: Wi
     }
 
     const refToVerify = item.orderRef || item.taxFtCode || item.taxReference || item.transactionId || `TAX${String(item.id || '').slice(-6).toUpperCase()}`;
+
+    if (isRejectCodeInput(rawCode)) {
+      const rej = verifySignedRejectCode({
+        code: rawCode,
+        phone: phoneToVerify,
+        amount: Number(item.amount) || 0,
+        ref: refToVerify,
+        kind: 'withdrawal',
+        usedCodes: getUsedCodes(),
+      });
+      if (!rej.valid || !rej.matchedCode) {
+        setFeedbackMap((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: rej.reason || 'Invalid reject code.' },
+        }));
+        setBusyId(null);
+        return;
+      }
+      try {
+        const wRef = doc(db, 'withdrawals', item.id);
+        const wSnap = await getDoc(wRef);
+        const wData = wSnap.exists() ? wSnap.data() : item;
+        const curStatus = String(wData?.status || '').toLowerCase();
+        if (curStatus === 'rejected' || curStatus === 'approved' || curStatus === 'successful') {
+          setFeedbackMap((prev) => ({
+            ...prev,
+            [item.id]: { ok: false, msg: `This withdrawal is already ${curStatus}.` },
+          }));
+          return;
+        }
+        const refundAmt = Number(wData?.amount ?? item.amount) || 0;
+        const walletUpper = String(wData?.wallet || item.wallet || 'INCOME').toUpperCase();
+        const walletField = walletUpper === 'PERSONAL' ? 'personal' : 'income';
+        markCodeUsed(rej.matchedCode);
+        markLedgerCodeUsed(rej.matchedCode, phoneToVerify);
+        await updateDoc(wRef, {
+          status: 'rejected',
+          rejectedCode: rej.formattedCode || rej.matchedCode,
+          rejectedAt: Date.now(),
+        });
+        if (uid && refundAmt > 0) {
+          await setDoc(doc(db, 'users', uid), { [walletField]: increment(refundAmt) }, { merge: true });
+        }
+        syncUsedCode(rej.matchedCode, phoneToVerify).catch(() => {});
+        const audit = appendAuditLog({
+          userId: uid,
+          phone: phoneToVerify,
+          actionType: 'WITHDRAWAL_REJECTED_BY_CODE',
+          description: `Withdrawal ${item.id} rejected with code ${rej.formattedCode || rej.matchedCode} and refunded ETB ${refundAmt} to ${walletUpper} wallet.`,
+          actor: 'user',
+        });
+        syncAuditLog(audit).catch(() => {});
+        setWithdrawals((prev) => {
+          const updated = prev.map((w) =>
+            w.id === item.id ? { ...w, status: 'rejected', rejectedCode: rej.formattedCode } : w
+          );
+          try {
+            localStorage.setItem(`earnova_cache_withdrawals_${uid}`, JSON.stringify(updated));
+          } catch {}
+          return updated;
+        });
+        setFeedbackMap((prev) => ({
+          ...prev,
+          [item.id]: {
+            ok: false,
+            msg: `Withdrawal rejected. ETB ${refundAmt.toLocaleString()} refunded to your ${walletUpper} wallet.`,
+          },
+        }));
+        setReleaseCodeInputs((prev) => ({ ...prev, [item.id]: '' }));
+      } catch {
+        setFeedbackMap((prev) => ({
+          ...prev,
+          [item.id]: { ok: false, msg: 'Could not update withdrawal status.' },
+        }));
+      } finally {
+        setBusyId(null);
+      }
+      return;
+    }
+
     const res = verifySignedAmountCode({
       code: rawCode,
       phone: phoneToVerify,

@@ -1,5 +1,5 @@
 // EARNOVA High-Performance Offline Service Worker
-const CACHE_NAME = 'earnova-v5';
+const CACHE_NAME = 'earnova-v7';
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/icon.svg',

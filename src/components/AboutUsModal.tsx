@@ -113,8 +113,8 @@ export function AboutUsModal({ isOpen, onClose }: AboutUsModalProps) {
             <div className="relative z-10 h-full p-5 sm:p-6 space-y-5 overflow-y-auto no-scrollbar pb-10">
               {/* Welcome Card */}
               <div className="bg-white/65 backdrop-blur-[2px] p-6 rounded-[24px] border border-white/80 shadow-sm space-y-3">
-                <div className="w-14 h-14 bg-blue-600 text-white rounded-[18px] flex items-center justify-center mx-auto shadow-lg shadow-blue-200">
-                  <BookOpen size={28} />
+                <div className="w-14 h-14 rounded-[18px] overflow-hidden mx-auto shadow-lg shadow-blue-200">
+                  <img src="/pwa-192x192.png" alt="Sunshine's Library" className="w-full h-full object-cover" />
                 </div>
                 <h4 className="text-xl font-black italic tracking-tight text-center text-gray-900">
                   Welcome to Our Platform

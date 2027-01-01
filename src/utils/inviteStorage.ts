@@ -606,7 +606,7 @@ export async function copyToClipboardSafe(text: string): Promise<boolean> {
   }
 }
 
-export async function shareInviteText(text: string, title = 'EarnOva Invite'): Promise<'native' | 'web' | 'copied'> {
+export async function shareInviteText(text: string, title = "Sunshine's Library Invite"): Promise<'native' | 'web' | 'copied'> {
   const cap = (window as any)?.Capacitor?.Plugins?.InviteShare;
   if (cap?.shareText) {
     try {

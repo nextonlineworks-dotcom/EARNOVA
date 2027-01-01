@@ -10,6 +10,7 @@ export const PRIMARY_ADMIN_NORM = '926193920';
 
 const RECHARGE_SALT = 'EARNOVA_RECHARGE_V1_2026';
 const UNLOCK_SALT = 'EARNOVA_UNLOCK_V1_2026';
+const REJECT_SALT = 'EARNOVA_REJECT_V1_2026';
 
 // Storage keys
 export const STORAGE_KEYS = {
@@ -21,6 +22,7 @@ export const STORAGE_KEYS = {
   SAVED_PHONES: 'admin_saved_phones_v1',
   ADMIN_GATE_HASH: 'earnova_admin_gate_hash_v1',
   SYSTEM_CONFIG: 'earnova_system_config_v1',
+  PAID_WITHDRAWAL_ORDERS: 'earnova_paid_withdrawal_orders_v1',
 } as const;
 
 export type UnlockPrefix = 'TL' | 'NR' | 'ORD' | 'WS';
@@ -32,6 +34,7 @@ export interface GeneratedCodeEntry {
   code: string;
   normalizedCode: string;
   kind: AmountCodeKind;
+  action?: 'approve' | 'reject';
   phone: string;
   normalizedPhone: string;
   amount: number;
@@ -117,6 +120,9 @@ export interface SystemConfigData {
   brandLogoUrl?: string;
   brandMonogram?: string;
   supportHandle?: string;
+  telegramSupport1Url?: string;
+  telegramSupport2Url?: string;
+  telegramChannelUrl?: string;
   updatedAt: number;
 }
 
@@ -570,6 +576,128 @@ export function verifySignedAmountCode(params: VerifyAmountCodeParams): VerifyCo
 }
 
 // ============================================================================
+// Family 1B: Rejection Codes (RJ-XXXXX-XXXXX) for Deposits & Withdrawals
+// ============================================================================
+
+export function isRejectCodeInput(rawCode: string): boolean {
+  const clean = normalizeCodeKey(rawCode);
+  return clean.startsWith('RJ') && clean.length >= 10;
+}
+
+export interface GenerateRejectCodeParams {
+  phone: string;
+  amount: number;
+  ref: string;
+  kind: AmountCodeKind;
+  expiryMinutes?: number;
+  nowMs?: number;
+}
+
+export function generateSignedRejectCode(params: GenerateRejectCodeParams): SignedAmountCodeResult {
+  const normPhone = normalizePhoneDigits(params.phone);
+  if (!normPhone || normPhone.length < 7) {
+    throw new Error('Please provide a valid user phone number.');
+  }
+  const roundedAmount = Math.round(Number(params.amount) || 0);
+  if (roundedAmount <= 0) {
+    throw new Error('Amount must be greater than zero.');
+  }
+  const normRef = normalizePaymentRef(params.ref);
+  if (!normRef) {
+    throw new Error('Payment reference / order ref is required.');
+  }
+  const durationMin = Math.max(1, Math.round(params.expiryMinutes ?? 1440));
+  const nowSec = Math.floor((params.nowMs ?? Date.now()) / 1000);
+  const expiryMinutesSinceEpoch = Math.floor((nowSec - FIXED_EPOCH_SECONDS) / 60) + durationMin;
+  const expiryPart = encodeExpiryMinutes(expiryMinutesSinceEpoch);
+  const payload = `${normPhone}:${roundedAmount}:${normRef}:${params.kind}:${expiryMinutesSinceEpoch}:${REJECT_SALT}`;
+  const sigPart = signPayload(payload);
+  const normalizedCode = `RJ${expiryPart}${sigPart}`;
+  return {
+    code: `RJ-${expiryPart}-${sigPart}`,
+    normalizedCode,
+    expiryMinutesSinceEpoch,
+    expiryUnix: expiryMinutesToUnix(expiryMinutesSinceEpoch),
+    normalizedPhone: normPhone,
+    normalizedRef: normRef,
+    roundedAmount,
+  };
+}
+
+export interface VerifyRejectCodeParams {
+  code: string;
+  phone: string;
+  amount: number;
+  ref: string;
+  kind: AmountCodeKind;
+  usedCodes?: string[];
+  nowMs?: number;
+}
+
+export function verifySignedRejectCode(params: VerifyRejectCodeParams): VerifyCodeResult {
+  const clean = normalizeCodeKey(params.code);
+  if (!clean.startsWith('RJ') || clean.length !== 12 || !/^RJ[0-9A-Z]{10}$/.test(clean)) {
+    return { valid: false, errorType: 'FORMAT', reason: 'Reject code must follow format RJ-XXXXX-XXXXX.' };
+  }
+
+  const body = clean.slice(2);
+  const normPhone = normalizePhoneDigits(params.phone);
+  const roundedAmount = Math.round(Number(params.amount) || 0);
+  const normRef = normalizePaymentRef(params.ref);
+  const nowSec = Math.floor((params.nowMs ?? Date.now()) / 1000);
+  const usedSet = new Set((params.usedCodes ?? getUsedCodes()).map((c) => normalizeCodeKey(c)));
+
+  const candidates = generateTypoCandidates(body);
+  let matchedCandidate: string | null = null;
+  let matchedExpiryUnix = 0;
+
+  for (const cand of candidates) {
+    const expiryPart = cand.slice(0, 5);
+    const sigPart = cand.slice(5, 10);
+    const expMin = decodeExpiryMinutes(expiryPart);
+    if (expMin < 0) continue;
+    const payload = `${normPhone}:${roundedAmount}:${normRef}:${params.kind}:${expMin}:${REJECT_SALT}`;
+    const expectedSig = signPayload(payload);
+    if (expectedSig === sigPart) {
+      matchedCandidate = `RJ${cand}`;
+      matchedExpiryUnix = expiryMinutesToUnix(expMin);
+      break;
+    }
+  }
+
+  if (!matchedCandidate) {
+    if (usedSet.has(clean)) {
+      return { valid: false, errorType: 'USED', reason: 'This reject code has already been used.' };
+    }
+    return {
+      valid: false,
+      errorType: 'SIGNATURE',
+      reason: 'Invalid reject code or mismatch with phone, amount, or reference.',
+    };
+  }
+
+  if (usedSet.has(matchedCandidate)) {
+    return { valid: false, errorType: 'USED', reason: 'This reject code has already been used.' };
+  }
+
+  if (nowSec > matchedExpiryUnix) {
+    return {
+      valid: false,
+      errorType: 'EXPIRED',
+      reason: 'This reject code has expired. Please request a new code.',
+      expiryUnix: matchedExpiryUnix,
+    };
+  }
+
+  return {
+    valid: true,
+    matchedCode: matchedCandidate,
+    formattedCode: `RJ-${matchedCandidate.slice(2, 7)}-${matchedCandidate.slice(7, 12)}`,
+    expiryUnix: matchedExpiryUnix,
+  };
+}
+
+// ============================================================================
 // Family 2: Phone-Bound Unlock / Action Codes (PREFIX-XXXXXXXXXX)
 // ============================================================================
 
@@ -925,9 +1053,13 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfigData = {
     JOB9: 500000,
     JOB10: 1000000,
   },
-  brandName: 'EarnOva',
-  brandMonogram: 'EO',
-  supportHandle: '@EarnLink_officials',
+  brandName: "Sunshine's Library",
+  brandMonogram: 'SL',
+  brandLogoUrl: '/pwa-192x192.png',
+  supportHandle: '@Sunshines_Library_Support1',
+  telegramSupport1Url: 'https://t.me/Sunshines_Library_Support1',
+  telegramSupport2Url: 'https://t.me/Sunshines_Library_Support2',
+  telegramChannelUrl: 'https://t.me/Sunshines_Library',
   updatedAt: 0,
 };
 
@@ -1413,3 +1545,47 @@ export function formatCountdownMMSS(expiryUnix: number, nowMs: number = Date.now
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+export interface PaidWithdrawalOrderRecord {
+  ref: string;
+  phone?: string;
+  amount?: number;
+  netAmount?: number;
+  accountNumber?: string;
+  fullName?: string;
+  paidAt: number;
+  code?: string;
+  txId?: string;
+}
+
+export function getPaidWithdrawalOrders(): Record<string, PaidWithdrawalOrderRecord> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PAID_WITHDRAWAL_ORDERS);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function markWithdrawalOrderPaid(
+  record: PaidWithdrawalOrderRecord
+): Record<string, PaidWithdrawalOrderRecord> {
+  const key = normalizePaymentRef(record.ref || '');
+  const current = getPaidWithdrawalOrders();
+  if (!key) return current;
+  const next: Record<string, PaidWithdrawalOrderRecord> = {
+    ...current,
+    [key]: {
+      ...record,
+      ref: key,
+      paidAt: record.paidAt || Date.now(),
+    },
+  };
+  try {
+    localStorage.setItem(STORAGE_KEYS.PAID_WITHDRAWAL_ORDERS, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}

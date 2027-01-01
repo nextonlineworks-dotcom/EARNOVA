@@ -1,5 +1,6 @@
 export interface ApkReleaseInfo {
   available: boolean;
+  appName: string;
   fileName: string;
   version: string;
   versionCode: number;
@@ -11,8 +12,9 @@ export interface ApkReleaseInfo {
   loading: boolean;
 }
 
-const DEFAULT_APK_FILE_NAME = 'EarnOva.apk';
-const DEFAULT_APK_PATH = '/downloads/EarnOva.apk';
+const DEFAULT_APK_APP_NAME = "Sunshine's Library";
+const DEFAULT_APK_FILE_NAME = 'Sunshines-Library.apk';
+const DEFAULT_APK_PATH = '/downloads/Sunshines-Library.apk';
 
 export function sanitizeApkUrl(raw: unknown): string {
   const value = typeof raw === 'string' ? raw.trim() : '';
@@ -48,6 +50,7 @@ export function getInitialApkReleaseInfo(): ApkReleaseInfo {
   const envUrl = getEnvApkOverrideUrl();
   return {
     available: Boolean(envUrl),
+    appName: DEFAULT_APK_APP_NAME,
     fileName: DEFAULT_APK_FILE_NAME,
     version: '',
     versionCode: 0,
@@ -65,6 +68,7 @@ export async function fetchApkReleaseInfo(): Promise<ApkReleaseInfo> {
   if (envUrl) {
     return {
       available: true,
+      appName: DEFAULT_APK_APP_NAME,
       fileName: DEFAULT_APK_FILE_NAME,
       version: '',
       versionCode: 0,
@@ -94,6 +98,10 @@ export async function fetchApkReleaseInfo(): Promise<ApkReleaseInfo> {
 
     return {
       available,
+      appName:
+        typeof data.appName === 'string' && data.appName.trim()
+          ? data.appName.trim()
+          : DEFAULT_APK_APP_NAME,
       fileName:
         typeof data.fileName === 'string' && data.fileName.trim()
           ? data.fileName.trim()

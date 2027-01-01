@@ -13,6 +13,8 @@ import {
   markCodeUsed,
   markLedgerCodeUsed,
   verifySignedAmountCode,
+  verifySignedRejectCode,
+  isRejectCodeInput,
 } from '../utils/verificationEngine';
 import { syncAuditLog, syncUsedCode } from '../utils/offlineSync';
 
@@ -28,7 +30,7 @@ interface RechargeModalProps {
 export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContactSupport, onOpenHistory }: RechargeModalProps) {
   const [amount, setAmount] = useState(initialAmount || '');
   const [paymentMethod, setPaymentMethod] = useState<'CBE' | 'TELEBIRR'>('CBE');
-  const [step, setStep] = useState<'SELECT' | 'PAY' | 'SUCCESS'>('SELECT');
+  const [step, setStep] = useState<'AMOUNT' | 'METHOD' | 'PAY' | 'SUCCESS'>('AMOUNT');
   const [reference, setReference] = useState('');
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -37,13 +39,19 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
   const [verifyCodeInput, setVerifyCodeInput] = useState('');
   const [verifyBusy, setVerifyBusy] = useState(false);
 
-  const handleNext = () => {
+  const handleAmountNext = () => {
     const rechargeAmount = parseFloat(amount);
     if (isNaN(rechargeAmount) || rechargeAmount <= 0) {
       WebApp.HapticFeedback.notificationOccurred('error');
       setInlineNotice({ ok: false, text: 'Please enter a valid amount' });
       return;
     }
+    setInlineNotice(null);
+    WebApp.HapticFeedback.impactOccurred('medium');
+    setStep('METHOD');
+  };
+
+  const handleMethodNext = () => {
     if (paymentMethod === 'TELEBIRR') {
       WebApp.HapticFeedback.notificationOccurred('error');
       setInlineNotice({ ok: false, text: 'Telebirr is currently unavailable. Please choose CBE Bank.' });
@@ -129,6 +137,49 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
     const phone = auth.currentUser?.phoneNumber || uid;
     const numericAmt = parseFloat(amount) || 0;
     const cleanRef = reference.trim().toUpperCase();
+    if (isRejectCodeInput(verifyCodeInput)) {
+      const rej = verifySignedRejectCode({
+        code: verifyCodeInput,
+        phone,
+        amount: numericAmt,
+        ref: cleanRef,
+        kind: 'recharge',
+        usedCodes: getUsedCodes(),
+      });
+      if (!rej.valid || !rej.matchedCode) {
+        setInlineNotice({ ok: false, text: rej.reason || 'Invalid reject code.' });
+        return;
+      }
+      setVerifyBusy(true);
+      try {
+        markCodeUsed(rej.matchedCode);
+        markLedgerCodeUsed(rej.matchedCode, phone);
+        if (submittedRechargeId) {
+          await updateDoc(doc(db, 'recharges', submittedRechargeId), {
+            status: 'rejected',
+            rejectedCode: rej.formattedCode || rej.matchedCode,
+            rejectedAt: Date.now(),
+          });
+        }
+        syncUsedCode(rej.matchedCode, phone).catch(() => {});
+        const audit = appendAuditLog({
+          userId: uid,
+          phone,
+          actionType: 'DEPOSIT_REJECTED_BY_CODE',
+          description: `Deposit rejected with code ${rej.formattedCode || rej.matchedCode} (ETB ${numericAmt}).`,
+          actor: 'user',
+        });
+        syncAuditLog(audit).catch(() => {});
+        setInlineNotice({ ok: false, text: 'Deposit rejected by verification code.' });
+        setVerifyCodeInput('');
+      } catch {
+        setInlineNotice({ ok: false, text: 'Could not update deposit record. Try in Recharge Record.' });
+      } finally {
+        setVerifyBusy(false);
+      }
+      return;
+    }
+
     const res = verifySignedAmountCode({
       code: verifyCodeInput,
       phone,
@@ -182,10 +233,19 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
   const currentMethod = methods.find(m => m.id === paymentMethod) || methods[1];
 
   useEffect(() => {
-    if (step === 'SELECT' && amount) {
-      WebApp.MainButton.setText(t('recharge_proceed'));
+    if (step === 'AMOUNT' && amount) {
+      WebApp.MainButton.setText('Next');
       WebApp.MainButton.show();
-      const handler = () => handleNext();
+      const handler = () => handleAmountNext();
+      WebApp.MainButton.onClick(handler);
+      return () => {
+        WebApp.MainButton.hide();
+        WebApp.MainButton.offClick(handler);
+      };
+    } else if (step === 'METHOD') {
+      WebApp.MainButton.setText('Next');
+      WebApp.MainButton.show();
+      const handler = () => handleMethodNext();
       WebApp.MainButton.onClick(handler);
       return () => {
         WebApp.MainButton.hide();
@@ -212,7 +272,7 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
     } else {
       WebApp.MainButton.hide();
     }
-  }, [step, amount, t, onClose]);
+  }, [step, amount, paymentMethod, t, onClose]);
 
   return (
     <motion.div 
@@ -249,9 +309,41 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
           </p>
         </div>
 
-        <div className="p-6 space-y-6 flex-1 overflow-y-auto">
-          {step === 'SELECT' ? (
-            <div key="recharge-step-select" className="space-y-6">
+        <div className="p-6 space-y-5 flex-1 overflow-y-auto">
+          {step !== 'SUCCESS' && (
+            <div className="flex items-center justify-between gap-2 pb-1">
+              {[
+                { id: 'AMOUNT', num: '1', label: 'Amount' },
+                { id: 'METHOD', num: '2', label: 'Payment' },
+                { id: 'PAY', num: '3', label: 'Upload' },
+              ].map((item, idx) => {
+                const order = { AMOUNT: 0, METHOD: 1, PAY: 2, SUCCESS: 3 };
+                const active = order[step] === idx;
+                const done = order[step] > idx;
+                return (
+                  <div key={item.id} className="flex-1 flex flex-col items-center gap-1.5">
+                    <div
+                      className={cn(
+                        'w-full h-1.5 rounded-full transition-colors',
+                        active || done ? 'bg-blue-600' : 'bg-slate-200'
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        'text-[10px] font-bold uppercase tracking-wider',
+                        active ? 'text-blue-600' : done ? 'text-slate-700' : 'text-slate-400'
+                      )}
+                    >
+                      {item.num}. {item.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {step === 'AMOUNT' ? (
+            <div key="recharge-step-amount" className="space-y-6">
               {/* Instructions Section */}
               <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100 space-y-2">
                 <h3 className="text-[10px] font-black text-blue-600 uppercase tracking-widest flex items-center gap-2">
@@ -268,7 +360,7 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
               </div>
 
               <div className="space-y-4">
-                <div className="text-center pb-2">
+                <div className="text-center pb-1">
                   <p className="text-sm font-black text-blue-600 uppercase tracking-tight italic">
                     {t('recharge_choose_amt')}
                   </p>
@@ -281,7 +373,10 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
                       <button 
                         key={`recharge-job-amt-grid-${job.deposit}`}
                         type="button"
-                        onClick={() => setAmount(job.deposit.toString())}
+                        onClick={() => {
+                          setAmount(job.deposit.toString());
+                          setInlineNotice(null);
+                        }}
                         className={cn(
                           "py-3 rounded-xl font-black text-[10px] sm:text-xs transition-all border-2 cursor-pointer",
                           amount === job.deposit.toString() 
@@ -297,7 +392,10 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
                     <input 
                       type="number"
                       value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
+                      onChange={(e) => {
+                        setAmount(e.target.value);
+                        if (inlineNotice) setInlineNotice(null);
+                      }}
                       placeholder={t('recharge_custom_amt')}
                       className="w-full bg-white border-2 border-gray-100 rounded-2xl px-4 py-3.5 text-lg font-black italic text-gray-900 focus:border-blue-600 focus:outline-none transition-colors"
                     />
@@ -306,17 +404,51 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
                 </div>
               </div>
 
+              <button 
+                type="button"
+                onClick={handleAmountNext}
+                className="w-full bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          ) : step === 'METHOD' ? (
+            <div key="recharge-step-method" className="space-y-6">
+              <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-wider">Selected Amount</p>
+                  <p className="text-2xl font-black italic text-slate-900">
+                    ETB {(parseFloat(amount) || 0).toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInlineNotice(null);
+                    setStep('AMOUNT');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-blue-600 text-[11px] font-bold hover:bg-blue-600 hover:text-white transition-colors cursor-pointer"
+                >
+                  Change
+                </button>
+              </div>
+
               <div className="space-y-3">
                 <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">{t('recharge_pmmt_method')}</label>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {methods.map((method) => (
                     <button 
                       key={`recharge-method-sel-${method.id}`}
                       type="button"
                       disabled={!method.available}
-                      onClick={() => method.available && setPaymentMethod(method.id)}
+                      onClick={() => {
+                        if (method.available) {
+                          setPaymentMethod(method.id);
+                          setInlineNotice(null);
+                        }
+                      }}
                       className={cn(
-                        "w-full flex items-center justify-between p-3.5 rounded-2xl border-2 transition-all group",
+                        "w-full flex items-center justify-between p-4 rounded-2xl border-2 transition-all group",
                         !method.available
                           ? "border-gray-100 bg-gray-50 opacity-65 cursor-not-allowed"
                           : paymentMethod === method.id 
@@ -325,26 +457,24 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
                       )}
                     >
                       <div className="flex items-center gap-3">
-                        <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-[10px]", method.color)}>
+                        <div className={cn("w-11 h-11 rounded-xl flex items-center justify-center text-white font-black text-[11px]", method.color)}>
                           {method.icon}
                         </div>
                         <div className="text-left">
-                          <span className={cn("font-black uppercase text-xs tracking-tight block", method.available ? "text-gray-900" : "text-gray-400")}>
+                          <span className={cn("font-black uppercase text-sm tracking-tight block", method.available ? "text-gray-900" : "text-gray-400")}>
                             {method.name}
                           </span>
-                          {!method.available && (
-                            <span className="text-[9px] font-black uppercase tracking-wider text-rose-500">
-                              Unavailable
-                            </span>
-                          )}
+                          <span className={cn("text-[9px] font-bold uppercase tracking-wider", method.available ? "text-emerald-600" : "text-rose-500")}>
+                            {method.available ? 'Available' : 'Unavailable'}
+                          </span>
                         </div>
                       </div>
                       {method.available ? (
                         <div className={cn(
-                          "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all",
+                          "w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all",
                           paymentMethod === method.id ? "bg-blue-600 border-blue-600" : "border-gray-200"
                         )}>
-                          {paymentMethod === method.id && <Check size={12} className="text-white" />}
+                          {paymentMethod === method.id && <Check size={14} className="text-white" />}
                         </div>
                       ) : (
                         <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-100 text-[8px] font-black uppercase tracking-wider">
@@ -356,13 +486,25 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
                 </div>
               </div>
 
-              <button 
-                type="button"
-                onClick={handleNext}
-                className="w-full bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all cursor-pointer"
-              >
-                {t('recharge_proceed')}
-              </button>
+              <div className="flex gap-2">
+                <button 
+                  type="button"
+                  onClick={() => {
+                    setInlineNotice(null);
+                    setStep('AMOUNT');
+                  }}
+                  className="flex-1 bg-gray-100 text-gray-600 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  {t('recharge_back')}
+                </button>
+                <button 
+                  type="button"
+                  onClick={handleMethodNext}
+                  className="flex-[2] bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           ) : step === 'PAY' ? (
             <div key="recharge-step-pay" className="space-y-6 flex-1 overflow-y-auto">
@@ -463,8 +605,11 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
               <div className="flex gap-2">
                 <button 
                   type="button"
-                  onClick={() => setStep('SELECT')}
-                  className="flex-1 bg-gray-100 text-gray-400 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all cursor-pointer"
+                  onClick={() => {
+                    setInlineNotice(null);
+                    setStep('METHOD');
+                  }}
+                  className="flex-1 bg-gray-100 text-gray-600 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all cursor-pointer"
                 >
                   {t('recharge_back')}
                 </button>

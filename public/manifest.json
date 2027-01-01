@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "EarnOva - Book Rating & Rewards",
-  "short_name": "EarnOva",
+  "name": "Sunshine's Library - Book Rating & Rewards",
+  "short_name": "Sunshine's Library",
   "description": "Discover books, share ratings, and earn rewards daily.",
   "start_url": "/",
   "scope": "/",
@@ -27,18 +27,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
-    },
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
     }
   ],
   "categories": ["books", "business", "lifestyle"],
   "shortcuts": [
     {
-      "name": "Open EarnOva",
+      "name": "Open Sunshine's Library",
       "url": "/",
       "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }

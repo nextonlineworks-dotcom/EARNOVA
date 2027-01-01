@@ -11,7 +11,8 @@ import {
   Sparkles,
   CheckCircle2,
   Eye,
-  EyeOff
+  EyeOff,
+  KeyRound
 } from 'lucide-react';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
@@ -22,6 +23,7 @@ import {
   clearPendingInviteCode,
   resolveInviteCodeToPhone,
 } from '../utils/inviteGiftCodeEngine';
+import { sha256Pin } from '../utils/verificationEngine';
 import loginHeroImg from '../assets/images/earnlink_banner_digital_1798397777301.jpg';
 
 const safeHaptic = (fn: () => void) => {
@@ -66,6 +68,9 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
     }
   });
   const [fullName, setFullName] = useState('');
+  const [passkey, setPasskey] = useState('');
+  const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
+  const [forgotMode, setForgotMode] = useState(false);
   const [rememberMe, setRememberMe] = useState(() => {
     try {
       return localStorage.getItem('earnova_remember_me') !== 'false';
@@ -75,6 +80,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
   });
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [showLangs, setShowLangs] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
@@ -82,7 +88,10 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
   const [isPhoneDirty, setIsPhoneDirty] = useState(false);
   const [isPasswordDirty, setIsPasswordDirty] = useState(false);
   const [isFullNameDirty, setIsFullNameDirty] = useState(false);
+  const [isPasskeyDirty, setIsPasskeyDirty] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showPasskey, setShowPasskey] = useState(false);
+  const [showRecoveryNewPassword, setShowRecoveryNewPassword] = useState(false);
 
   const getPhoneErrorString = (val: string) => {
     const clean = val.trim().replace(/\s+/g, '');
@@ -121,10 +130,22 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
     return null;
   };
 
+  const getPasskeyErrorString = (val: string) => {
+    const clean = val.trim();
+    if (!clean) {
+      return currentLang === 'AM' ? 'የደህንነት ፓስኪ ያስፈልጋል' : 'Security passkey is required';
+    }
+    if (clean.length < 4) {
+      return currentLang === 'AM' ? 'ፓስኪ ቢያንስ 4 ቁምፊዎች መሆን አለበት' : 'Passkey must be at least 4 characters';
+    }
+    return null;
+  };
+
   // Live computed validator outputs
   const phoneError = isPhoneDirty ? getPhoneErrorString(phone) : null;
-  const passwordError = isPasswordDirty ? getPasswordErrorString(password) : null;
+  const passwordError = isPasswordDirty ? getPasswordErrorString(forgotMode ? recoveryNewPassword : password) : null;
   const fullNameError = isFullNameDirty ? getFullNameErrorString(fullName) : null;
+  const passkeyError = isPasskeyDirty ? getPasskeyErrorString(passkey) : null;
 
   const langs: { id: Language; label: string }[] = [
     { id: 'EN', label: 'English' },
@@ -144,11 +165,25 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
     setIsPhoneDirty(true);
     setIsPasswordDirty(true);
     setIsFullNameDirty(true);
+    setIsPasskeyDirty(true);
 
     const phoneErr = getPhoneErrorString(phone);
     if (phoneErr) {
       setErrorMsg(phoneErr);
       return false;
+    }
+    if (forgotMode) {
+      const passkeyErr = getPasskeyErrorString(passkey);
+      if (passkeyErr) {
+        setErrorMsg(passkeyErr);
+        return false;
+      }
+      const newPwdErr = getPasswordErrorString(recoveryNewPassword);
+      if (newPwdErr) {
+        setErrorMsg(newPwdErr);
+        return false;
+      }
+      return true;
     }
     const passwordErr = getPasswordErrorString(password);
     if (passwordErr) {
@@ -161,41 +196,164 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
         setErrorMsg(fullNameErr);
         return false;
       }
+      const passkeyErr = getPasskeyErrorString(passkey);
+      if (passkeyErr) {
+        setErrorMsg(passkeyErr);
+        return false;
+      }
     }
     return true;
+  };
+
+  const getPhoneVariations = (phoneStr: string): string[] => {
+    const clean = phoneStr.trim().replace(/\s+/g, '');
+    const variations: string[] = [clean];
+    if (clean.startsWith('+251')) {
+      const withoutPart = clean.slice(4);
+      variations.push(withoutPart);
+      variations.push('0' + withoutPart);
+    } else if (clean.startsWith('251')) {
+      const withoutPart = clean.slice(3);
+      variations.push(withoutPart);
+      variations.push('0' + withoutPart);
+    }
+    if (clean.startsWith('0')) {
+      const withoutZero = clean.slice(1);
+      variations.push(withoutZero);
+      variations.push('+251' + withoutZero);
+      variations.push('251' + withoutZero);
+    } else {
+      variations.push('0' + clean);
+      variations.push('+251' + clean);
+      variations.push('251' + clean);
+    }
+    return Array.from(new Set(variations));
+  };
+
+  const handleRecoverPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    if (!validateInputs()) return;
+
+    const cleanPhone = phone.trim().replace(/\s+/g, '');
+    const cleanPasskey = passkey.trim();
+    const newPwd = recoveryNewPassword.trim();
+
+    setIsLoading(true);
+    safeHaptic(() => WebApp.HapticFeedback.impactOccurred('medium'));
+
+    try {
+      const phoneVars = getPhoneVariations(cleanPhone);
+      let userData: any = null;
+      let resolvedPhone = cleanPhone;
+      let usingLocalFallback = false;
+
+      try {
+        const snaps = await Promise.all(
+          phoneVars.map(async (variation) => {
+            const varSnap = await getDoc(doc(db, 'users', variation));
+            return { variation, varSnap };
+          })
+        );
+        const matched = snaps.find((item) => item.varSnap.exists());
+        if (matched) {
+          userData = matched.varSnap.data();
+          resolvedPhone = matched.variation;
+        }
+      } catch (dbErr) {
+        handleFirestoreError(dbErr, OperationType.GET, `users/${cleanPhone}`);
+        usingLocalFallback = true;
+        try {
+          const localProfilesStr = localStorage.getItem('earnova_local_profiles');
+          const localProfiles = localProfilesStr ? JSON.parse(localProfilesStr) : {};
+          for (const variation of phoneVars) {
+            if (localProfiles[variation]) {
+              userData = localProfiles[variation];
+              resolvedPhone = variation;
+              break;
+            }
+          }
+        } catch {}
+      }
+
+      if (!userData) {
+        setErrorMsg(currentLang === 'AM' ? 'ስልክ ቁጥሩ አልተመዘገበም' : 'Phone number is not registered.');
+        safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
+        return;
+      }
+
+      const storedHash = String(userData.passkeyHash || '').trim();
+      const storedLegacy = String(userData.passkey || '').trim();
+
+      if (!storedHash && !storedLegacy) {
+        setErrorMsg(
+          currentLang === 'AM'
+            ? 'ለዚህ መለያ ፓስኪ አልተዘጋጀም። እባክዎ የደንበኛ አገልግሎትን ያነጋግሩ።'
+            : 'No passkey is set for this account yet. Please contact Support.'
+        );
+        safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
+        return;
+      }
+
+      const inputHash = sha256Pin(cleanPasskey);
+      const isMatch = (storedHash && inputHash === storedHash) || (storedLegacy && cleanPasskey === storedLegacy);
+      if (!isMatch) {
+        setErrorMsg(currentLang === 'AM' ? 'የተሳሳተ ፓስኪ ነው። እባክዎ እንደገና ይሞክሩ።' : 'Incorrect passkey. Please try again.');
+        safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
+        return;
+      }
+
+      if (!usingLocalFallback) {
+        await updateDoc(doc(db, 'users', resolvedPhone), {
+          password: newPwd,
+          ...(storedHash ? {} : { passkeyHash: inputHash, hasPasskey: true }),
+        });
+      }
+
+      try {
+        const localProfilesStr = localStorage.getItem('earnova_local_profiles');
+        const localProfiles = localProfilesStr ? JSON.parse(localProfilesStr) : {};
+        if (localProfiles[resolvedPhone]) {
+          localProfiles[resolvedPhone] = {
+            ...localProfiles[resolvedPhone],
+            password: newPwd,
+            passkeyHash: inputHash,
+            hasPasskey: true,
+          };
+          localStorage.setItem('earnova_local_profiles', JSON.stringify(localProfiles));
+        }
+      } catch {}
+
+      safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('success'));
+      setPhone(resolvedPhone);
+      setPassword(newPwd);
+      setRecoveryNewPassword('');
+      setPasskey('');
+      setIsPasskeyDirty(false);
+      setIsPasswordDirty(false);
+      setForgotMode(false);
+      setActiveTab('LOGIN');
+      setSuccessMsg(
+        currentLang === 'AM'
+          ? 'የይለፍ ቃልዎ በተሳካ ሁኔታ ተቀይሯል! ለመግባት Sign In ይጫኑ።'
+          : 'Password reset successfully! Tap Sign In to continue.'
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to reset password. Please try again.');
+      safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setSuccessMsg(null);
     if (!validateInputs()) return;
 
     const cleanPhone = phone.trim().replace(/\s+/g, '');
-
-    const getPhoneVariations = (phoneStr: string): string[] => {
-      let clean = phoneStr.trim().replace(/\s+/g, '');
-      const variations: string[] = [clean];
-      if (clean.startsWith('+251')) {
-        const withoutPart = clean.slice(4);
-        variations.push(withoutPart);
-        variations.push('0' + withoutPart);
-      } else if (clean.startsWith('251')) {
-        const withoutPart = clean.slice(3);
-        variations.push(withoutPart);
-        variations.push('0' + withoutPart);
-      }
-      if (clean.startsWith('0')) {
-        const withoutZero = clean.slice(1);
-        variations.push(withoutZero);
-        variations.push('+251' + withoutZero);
-        variations.push('251' + withoutZero);
-      } else {
-        variations.push('0' + clean);
-        variations.push('+251' + clean);
-        variations.push('251' + clean);
-      }
-      return Array.from(new Set(variations));
-    };
 
     setIsLoading(true);
     safeHaptic(() => WebApp.HapticFeedback.impactOccurred('medium'));
@@ -308,20 +466,16 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
           }
 
           if (userData) {
-            const storedPassword = userData.password || '';
-            const inputPassword = password || '';
+            const storedPassword = String(userData.password || '');
+            const inputPassword = String(password || '');
             if (storedPassword !== inputPassword && storedPassword.trim() !== inputPassword.trim()) {
-              console.log(`Password mismatch for ${resolvedPhone}. Auto-updating password.`);
-              try {
-                const targetRef = doc(db, 'users', resolvedPhone);
-                await updateDoc(targetRef, {
-                  password: inputPassword.trim()
-                });
-                userData.password = inputPassword.trim();
-              } catch (updateErr) {
-                handleFirestoreError(updateErr, OperationType.UPDATE, `users/${resolvedPhone}`);
-                console.warn("Failed to auto-update password in Firestore during recovery:", updateErr);
-              }
+              setErrorMsg(
+                currentLang === 'AM'
+                  ? 'የተሳሳተ የይለፍ ቃል ነው። በፓስኪዎ ለመመለስ "Forgot Password?" ይጫኑ።'
+                  : 'Incorrect password. Use "Forgot Password?" with your passkey to recover.'
+              );
+              safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
+              return;
             }
             localStorage.setItem('earnova_logged_in_phone', resolvedPhone);
           } else {
@@ -352,22 +506,13 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
         } else {
           // REGISTER
           if (userData && !usingLocalFallback) {
-            const storedPassword = userData.password || '';
-            const inputPassword = password || '';
-            if (storedPassword !== inputPassword && storedPassword.trim() !== inputPassword.trim()) {
-              console.log(`Profile ${resolvedPhone} exists. Seamlessly logging in & updating password during registration.`);
-              try {
-                const targetRef = doc(db, 'users', resolvedPhone);
-                await updateDoc(targetRef, {
-                  password: inputPassword.trim()
-                });
-                userData.password = inputPassword.trim();
-              } catch (updateErr) {
-                handleFirestoreError(updateErr, OperationType.UPDATE, `users/${resolvedPhone}`);
-                console.warn("Failed to update password on Firestore during registered signup:", updateErr);
-              }
-            }
-            localStorage.setItem('earnova_logged_in_phone', resolvedPhone);
+            setErrorMsg(
+              currentLang === 'AM'
+                ? 'ይህ ስልክ ቁጥር አስቀድሞ ተመዝግቧል። እባክዎ ይግቡ ወይም በፓስኪዎ የይለፍ ቃል ይቀይሩ።'
+                : 'Phone number is already registered. Please Sign In or recover your password with your passkey.'
+            );
+            safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
+            return;
           } else {
             const resolved = resolveInviteCodeToPhone(invitedBy);
             let cleanInvitedBy = resolved.valid ? resolved.inviterPhone : invitedBy.trim().replace(/\D/g, '');
@@ -388,6 +533,8 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
               phoneNumber: resolvedPhone,
               fullName: fullName.trim(),
               password: password.trim(),
+              passkeyHash: sha256Pin(passkey.trim()),
+              hasPasskey: true,
               invitedBy: cleanInvitedBy,
               ...(cleanInvitedByCode ? { invitedByCode: cleanInvitedByCode } : {}),
               createdAt: new Date().toISOString()
@@ -482,10 +629,10 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/35" />
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center overflow-hidden shadow-md">
-            <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden shadow-md shrink-0">
+            <img src="/pwa-192x192.png" alt="Sunshine's Library" className="w-full h-full object-cover" />
           </div>
-          <span className="font-bold text-xl tracking-tight text-white">EarnOva</span>
+          <span className="font-bold text-xl tracking-tight text-white">Sunshine's Library</span>
         </div>
 
         <div className="relative z-10 max-w-md space-y-4">
@@ -498,7 +645,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
         </div>
 
         <div className="relative z-10 text-xs text-slate-300/80">
-          © {new Date().getFullYear()} EarnOva
+          © {new Date().getFullYear()} Sunshine's Library
         </div>
       </div>
 
@@ -507,10 +654,10 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
       {/* Language Selector in Header */}
       <div className="flex justify-between lg:justify-end items-center relative z-50">
         <div className="flex lg:hidden items-center gap-2">
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center overflow-hidden shadow-sm">
-            <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden shadow-sm shrink-0">
+            <img src="/pwa-192x192.png" alt="Sunshine's Library" className="w-full h-full object-cover" />
           </div>
-          <span className="text-slate-900 font-bold text-lg tracking-tight">EarnOva</span>
+          <span className="text-slate-900 font-bold text-lg tracking-tight">Sunshine's Library</span>
         </div>
 
         <div className="relative">
@@ -582,16 +729,37 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
           >
             <div className="text-center space-y-2">
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 leading-tight text-balance">
-                {activeTab === 'LOGIN'
-                  ? (currentLang === 'AM' ? 'ወደ መለያዎ ይግቡ' : 'Sign in to EarnOva')
+                {forgotMode
+                  ? (currentLang === 'AM' ? 'የይለፍ ቃል መልሶ ማግኛ' : 'Recover Password')
+                  : activeTab === 'LOGIN'
+                  ? (currentLang === 'AM' ? 'ወደ መለያዎ ይግቡ' : "Sign in to Sunshine's Library")
                   : (currentLang === 'AM' ? 'መለያ ይፍጠሩ' : 'Create your account')}
               </h1>
               <p className="text-xs text-slate-500 max-w-[290px] mx-auto leading-relaxed">
-                {currentLang === 'AM'
+                {forgotMode
+                  ? (currentLang === 'AM'
+                      ? 'አዲስ የይለፍ ቃል ለማዘጋጀት ስልክ ቁጥርዎን እና ፓስኪዎን ያስገቡ'
+                      : 'Enter your phone number and security passkey to set a new login password.')
+                  : currentLang === 'AM'
                   ? 'በኢትዮጵያ ቀዳሚው የቪዲዮ ማስታወቂያ ግምገማ ህብረተሰብ'
                   : 'Enter your phone number and password to continue.'}
               </p>
             </div>
+
+            {/* Success Display */}
+            <AnimatePresence>
+              {successMsg && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-2xl flex items-start gap-3"
+                >
+                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+                  <p className="text-[11px] font-bold text-emerald-800 leading-snug">{successMsg}</p>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Error Display */}
             <AnimatePresence>
@@ -609,12 +777,14 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
             </AnimatePresence>
 
             {/* Tab switchers */}
+            {!forgotMode && (
             <div className="flex bg-white border border-blue-100/60 p-1.5 rounded-2xl shadow-sm">
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('LOGIN');
                   setErrorMsg(null);
+                  setSuccessMsg(null);
                   safeHaptic(() => WebApp.HapticFeedback.selectionChanged());
                 }}
                 className={`flex-1 py-3.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
@@ -630,6 +800,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                 onClick={() => {
                   setActiveTab('REGISTER');
                   setErrorMsg(null);
+                  setSuccessMsg(null);
                   safeHaptic(() => WebApp.HapticFeedback.selectionChanged());
                 }}
                 className={`flex-1 py-3.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300 ${
@@ -641,8 +812,141 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                 {currentLang === 'AM' ? 'ተመዝገብ' : 'Register'}
               </button>
             </div>
+            )}
 
             {/* Submission Form / Notice */}
+            {forgotMode ? (
+              <form onSubmit={handleRecoverPassword} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest pl-1">
+                    {currentLang === 'AM' ? 'ስልክ ቁጥር' : 'Phone Number'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        setIsPhoneDirty(true);
+                      }}
+                      onBlur={() => setIsPhoneDirty(true)}
+                      placeholder="0912345678"
+                      className={`w-full bg-white border ${
+                        phoneError ? 'border-rose-500 focus:border-rose-500' : 'border-blue-50 focus:border-blue-500'
+                      } focus:bg-white p-4 pl-12 rounded-2xl text-xs font-bold text-gray-900 shadow-sm focus:outline-none transition-all text-left`}
+                    />
+                    <Phone size={16} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${phoneError ? 'text-rose-500' : 'text-gray-400'}`} />
+                  </div>
+                  {phoneError && (
+                    <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-[10px] font-bold text-rose-500 pl-1">
+                      {phoneError}
+                    </motion.p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest pl-1">
+                    {currentLang === 'AM' ? 'የደህንነት ፓስኪ' : 'Security Passkey'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPasskey ? 'text' : 'password'}
+                      value={passkey}
+                      onChange={(e) => {
+                        setPasskey(e.target.value);
+                        setIsPasskeyDirty(true);
+                      }}
+                      onBlur={() => setIsPasskeyDirty(true)}
+                      placeholder={currentLang === 'AM' ? 'ሲመዘገቡ ያስገቡትን ፓስኪ ያስገቡ' : 'Enter your saved passkey'}
+                      className={`w-full bg-white border ${
+                        passkeyError ? 'border-rose-500 focus:border-rose-500' : 'border-blue-50 focus:border-blue-500'
+                      } focus:bg-white p-4 pl-12 pr-12 rounded-2xl text-xs font-bold text-gray-900 shadow-sm focus:outline-none transition-all`}
+                    />
+                    <KeyRound size={16} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${passkeyError ? 'text-rose-500' : 'text-gray-400'}`} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPasskey(!showPasskey);
+                        safeHaptic(() => WebApp.HapticFeedback.impactOccurred('light'));
+                      }}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+                    >
+                      {showPasskey ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {passkeyError && (
+                    <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-[10px] font-bold text-rose-500 pl-1">
+                      {passkeyError}
+                    </motion.p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest pl-1">
+                    {currentLang === 'AM' ? 'አዲስ የይለፍ ቃል' : 'New Password'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showRecoveryNewPassword ? 'text' : 'password'}
+                      value={recoveryNewPassword}
+                      onChange={(e) => {
+                        setRecoveryNewPassword(e.target.value);
+                        setIsPasswordDirty(true);
+                      }}
+                      onBlur={() => setIsPasswordDirty(true)}
+                      placeholder="••••••••"
+                      className={`w-full bg-white border ${
+                        passwordError ? 'border-rose-500 focus:border-rose-500' : 'border-blue-50 focus:border-blue-500'
+                      } focus:bg-white p-4 pl-12 pr-12 rounded-2xl text-xs font-bold text-gray-900 shadow-sm focus:outline-none transition-all`}
+                    />
+                    <Lock size={16} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${passwordError ? 'text-rose-500' : 'text-gray-400'}`} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowRecoveryNewPassword(!showRecoveryNewPassword);
+                        safeHaptic(() => WebApp.HapticFeedback.impactOccurred('light'));
+                      }}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+                    >
+                      {showRecoveryNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {passwordError && (
+                    <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-[10px] font-bold text-rose-500 pl-1">
+                      {passwordError}
+                    </motion.p>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3.5 px-5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition-all disabled:opacity-50 mt-2 min-h-[48px]"
+                >
+                  {isLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <span>{currentLang === 'AM' ? 'የይለፍ ቃል ቀይር' : 'Reset Password'}</span>
+                      <ArrowRight size={16} className="stroke-[2.5]" />
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotMode(false);
+                    setErrorMsg(null);
+                    setIsPasskeyDirty(false);
+                    setIsPasswordDirty(false);
+                  }}
+                  className="w-full text-center text-xs font-bold text-slate-500 hover:text-blue-600 py-2"
+                >
+                  {currentLang === 'AM' ? 'ወደ መግቢያ ተመለስ' : 'Back to Sign In'}
+                </button>
+              </form>
+            ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {activeTab === 'REGISTER' && (
                 <div className="space-y-1.5">
@@ -743,7 +1047,70 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                     {passwordError}
                   </motion.p>
                 )}
+                {activeTab === 'LOGIN' && (
+                  <div className="flex justify-end pr-1 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotMode(true);
+                        setErrorMsg(null);
+                        setSuccessMsg(null);
+                        setIsPasswordDirty(false);
+                        setIsPasskeyDirty(false);
+                        safeHaptic(() => WebApp.HapticFeedback.selectionChanged());
+                      }}
+                      className="text-[10px] font-bold text-blue-600 hover:text-blue-700 underline underline-offset-2"
+                    >
+                      {currentLang === 'AM' ? 'የይለፍ ቃል ረሱ? በፓስኪ ይመልሱ' : 'Forgot Password? Recover with Passkey'}
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {activeTab === 'REGISTER' && (
+                <div className="space-y-1.5">
+                  <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest pl-1">
+                    {currentLang === 'AM' ? 'የደህንነት ፓስኪ (ለይለፍ ቃል መልሶ ማግኛ)' : 'Security Passkey (For Recovery)'}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPasskey ? 'text' : 'password'}
+                      value={passkey}
+                      onChange={(e) => {
+                        setPasskey(e.target.value);
+                        setIsPasskeyDirty(true);
+                      }}
+                      onBlur={() => setIsPasskeyDirty(true)}
+                      placeholder={currentLang === 'AM' ? 'ቢያንስ 4 ቁምፊዎች ፓስኪ ይፍጠሩ' : 'Create a passkey (min 4 characters)'}
+                      className={`w-full bg-white border ${
+                        passkeyError ? 'border-rose-500 focus:border-rose-500' : 'border-blue-50 focus:border-blue-500'
+                      } focus:bg-white p-4 pl-12 pr-12 rounded-2xl text-xs font-bold text-gray-900 shadow-sm focus:outline-none transition-all`}
+                    />
+                    <KeyRound size={16} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${passkeyError ? 'text-rose-500' : 'text-gray-400'}`} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPasskey(!showPasskey);
+                        safeHaptic(() => WebApp.HapticFeedback.impactOccurred('light'));
+                      }}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+                    >
+                      {showPasskey ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {passkeyError ? (
+                    <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-[10px] font-bold text-rose-500 pl-1">
+                      {passkeyError}
+                    </motion.p>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 pl-1">
+                      {currentLang === 'AM'
+                        ? 'የመግቢያ የይለፍ ቃልዎን ከረሱ በዚህ ፓስኪ መመለስ ይችላሉ።'
+                        : 'Save this passkey to recover your login password anytime.'}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {activeTab === 'REGISTER' && (
                 <div className="space-y-1.5">
@@ -847,6 +1214,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                 )}
               </button>
             </form>
+            )}
 
             {/* Footer space alignment */}
             <div className="pt-1"></div>
@@ -857,7 +1225,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
       {/* Footer copyright */}
       <div className="text-center z-10 pt-4 border-t border-slate-200/70">
         <p className="text-xs text-slate-400">
-          © {new Date().getFullYear()} EarnOva
+          © {new Date().getFullYear()} Sunshine's Library
         </p>
       </div>
       </div>

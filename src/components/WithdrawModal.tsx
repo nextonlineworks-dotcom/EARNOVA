@@ -1,7 +1,7 @@
 import { useState, FormEvent, useEffect } from 'react';
 import WebApp from '@twa-dev/sdk';
 import { motion } from 'motion/react';
-import { X, ArrowDownCircle, Wallet, CreditCard, Landmark, Check, Lock, Eye, EyeOff, Copy, Clock, Headset, ShieldCheck } from 'lucide-react';
+import { X, ArrowDownCircle, Wallet, CreditCard, Landmark, Check, Lock, Copy, Clock, Headset, ShieldCheck, ChevronRight } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { db, auth, getUserDocId } from '../lib/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -39,21 +39,18 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
   const [bankName, setBankName] = useState('');
   const [accountName, setAccountName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
-  const [paymentPassword, setPaymentPassword] = useState('');
-  const [verifyPassword, setVerifyPassword] = useState('');
-  const [showPaymentPassword, setShowPaymentPassword] = useState(false);
-  const [showVerifyPassword, setShowVerifyPassword] = useState(false);
   
   const isIntern = currentJobLevel?.toUpperCase() === 'INTERN' || currentJobLevel === 'Intern';
   
-  // Sequential wizard steps: REGISTER -> CHOOSE_WALLET -> CHOOSE_ACCOUNT -> INPUT_PASSWORD -> SUCCESS
-  const [step, setStep] = useState<'REGISTER' | 'CHOOSE_WALLET' | 'CHOOSE_ACCOUNT' | 'INPUT_PASSWORD' | 'SUCCESS'>('REGISTER');
+  // Sequential wizard steps: CHOOSE_WALLET -> CHOOSE_ACCOUNT (or REGISTER if none) -> INPUT_PASSWORD -> (Withdrawal History / SUCCESS fallback)
+  const [step, setStep] = useState<'REGISTER' | 'CHOOSE_WALLET' | 'CHOOSE_ACCOUNT' | 'INPUT_PASSWORD' | 'SUCCESS'>('CHOOSE_WALLET');
+  const [hasRegisteredBank, setHasRegisteredBank] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [orderInfo, setOrderInfo] = useState<{ code: string; ref: string; expiryUnix: number; data: WithdrawalOrderData } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [copiedType, setCopiedType] = useState<'code' | 'msg' | null>(null);
 
-  // Load existing registered bank details
+  // Load existing registered bank details without overriding Step 1
   useEffect(() => {
     // 1. Try immediate load from localStorage so there is zero delay/flashing
     const localDetails = localStorage.getItem('earnova_bank_details');
@@ -64,8 +61,7 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
           setBankName(parsed.bankName);
           setAccountName(parsed.accountName || '');
           setAccountNumber(parsed.accountNumber);
-          setPaymentPassword(parsed.paymentPassword || '');
-          setStep('CHOOSE_WALLET');
+          setHasRegisteredBank(true);
         }
       } catch (e) {
         console.error("Error parsing local details:", e);
@@ -79,20 +75,21 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
         if (snap.exists()) {
           const data = snap.data();
           if (data.bankDetails) {
-            setBankName(data.bankDetails.bankName || '');
-            setAccountName(data.bankDetails.accountName || '');
-            setAccountNumber(data.bankDetails.accountNumber || '');
-            setPaymentPassword(data.bankDetails.paymentPassword || '');
-            
+            const loadedBank = data.bankDetails.bankName || '';
+            const loadedName = data.bankDetails.accountName || '';
+            const loadedNum = data.bankDetails.accountNumber || '';
+            setBankName(loadedBank);
+            setAccountName(loadedName);
+            setAccountNumber(loadedNum);
+
             // Sync/update localStorage
             localStorage.setItem('earnova_bank_details', JSON.stringify({
-              bankName: data.bankDetails.bankName || '',
-              accountName: data.bankDetails.accountName || '',
-              accountNumber: data.bankDetails.accountNumber || '',
-              paymentPassword: data.bankDetails.paymentPassword || ''
+              bankName: loadedBank,
+              accountName: loadedName,
+              accountNumber: loadedNum
             }));
 
-            setStep('CHOOSE_WALLET');
+            setHasRegisteredBank(Boolean(loadedBank && loadedNum));
           }
         }
       });
@@ -109,9 +106,9 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
   const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (paymentPassword.length !== 6) {
+    if (!bankName || !accountName.trim() || !accountNumber.trim()) {
       WebApp.HapticFeedback.notificationOccurred('error');
-      setFormError(currentLang === 'AM' ? 'የክፍያ ይለፍ ቃል 6 አሃዝ መሆን አለበት' : 'Payment password must be 6 digits');
+      setFormError(currentLang === 'AM' ? 'እባክዎ ሁሉንም የባንክ መረጃዎች ይሙሉ' : 'Please fill in all bank details');
       return;
     }
     
@@ -121,9 +118,8 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
     // Save locally immediately
     localStorage.setItem('earnova_bank_details', JSON.stringify({
       bankName,
-      accountName,
-      accountNumber,
-      paymentPassword
+      accountName: accountName.trim(),
+      accountNumber: accountNumber.trim()
     }));
     
     // Persist bank details inside firestore
@@ -132,9 +128,8 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
         await setDoc(doc(db, 'users', getUserDocId()), {
           bankDetails: {
             bankName,
-            accountName,
-            accountNumber,
-            paymentPassword
+            accountName: accountName.trim(),
+            accountNumber: accountNumber.trim()
           }
         }, { merge: true });
       } catch (err) {
@@ -143,37 +138,27 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
     }
     
     setIsSaving(false);
-    // Proceed to Step 2: Choose Wallet
-    setStep('CHOOSE_WALLET');
+    setHasRegisteredBank(true);
+    // Proceed directly to Step 3: Select Amount & Submit (or back to lockout if Intern)
+    setStep('INPUT_PASSWORD');
   };
 
-  // Handle final submission in the payment verification stage
+  // Handle final submission
   const handleFinalConfirmSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isNaN(withdrawAmount) || withdrawAmount <= 0) {
       WebApp.HapticFeedback.notificationOccurred('error');
-      alert(currentLang === 'AM' ? 'እባክዎ መጀመሪያ መጠን ይምረጡ' : 'Please select a withdrawal amount first');
+      setFormError(currentLang === 'AM' ? 'እባክዎ መጀመሪያ መጠን ይምረጡ' : 'Please select a withdrawal amount first');
       return;
     }
     if (withdrawAmount < 200) {
       WebApp.HapticFeedback.notificationOccurred('error');
-      alert(currentLang === 'AM' ? 'ዝቅተኛው የገንዘብ ማውጫ መጠን 200 ETB ነው' : 'Minimum withdrawal is 200 ETB');
+      setFormError(currentLang === 'AM' ? 'ዝቅተኛው የገንዘብ ማውጫ መጠን 200 ETB ነው' : 'Minimum withdrawal is 200 ETB');
       return;
     }
     if (withdrawAmount > currentBalance) {
       WebApp.HapticFeedback.notificationOccurred('error');
       setFormError(currentLang === 'AM' ? 'ይቅርታ፣ በቂ ቀሪ ሂሳብ የለዎትም' : 'Insufficient balance');
-      return;
-    }
-    if (verifyPassword.length !== 6) {
-      WebApp.HapticFeedback.notificationOccurred('error');
-      setFormError(currentLang === 'AM' ? 'እባክዎ ባለ 6-አሃዝ የክፍያ የይለፍ ቃልዎን ያስገቡ' : 'Please enter your 6-digit payment password');
-      return;
-    }
-    if (verifyPassword !== paymentPassword) {
-      WebApp.HapticFeedback.notificationOccurred('error');
-      setFormError(currentLang === 'AM' ? 'የተሳሳተ የይለፍ ቃል ነው፣ እባክዎ እንደገና ይሞክሩ' : 'Incorrect payment password');
-      setVerifyPassword('');
       return;
     }
 
@@ -205,7 +190,12 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
       setOrderInfo({ code: gen.code, ref: gen.ref, expiryUnix: gen.expiryUnix, data: gen.data });
     }
     setNowMs(Date.now());
-    setStep('SUCCESS');
+    if (onOpenHistory) {
+      onClose();
+      onOpenHistory();
+    } else {
+      setStep('SUCCESS');
+    }
   };
 
   // Live 1-second countdown for the 30-minute withdrawal order code
@@ -264,16 +254,53 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
             </h2>
           </div>
           <p className="text-rose-100 text-xs font-medium opacity-90 uppercase tracking-widest">
-            {step === 'REGISTER' ? t('withdraw_reg_title') : 
-             step === 'CHOOSE_WALLET' ? (currentLang === 'AM' ? 'የመነሻ ቦርሳዎን ይምረጡ' : 'Choose Wallet Type') :
-             step === 'CHOOSE_ACCOUNT' ? (currentLang === 'AM' ? 'የተመዘገበ አካውንት ይምረጡ' : 'Confirm Your Account') :
-             step === 'INPUT_PASSWORD' ? (currentLang === 'AM' ? 'መጠን እና የይለፍ ቃል ያስገቡ' : 'Verify and Withdraw') :
+            {step === 'CHOOSE_WALLET' ? (currentLang === 'AM' ? 'የመነሻ ቦርሳዎን ይምረጡ' : 'Choose Wallet Type') :
+             step === 'REGISTER' ? t('withdraw_reg_title') :
+             step === 'CHOOSE_ACCOUNT' ? (currentLang === 'AM' ? 'የተመዘገበ አካውንት ይምረጡ' : 'Select Preferred Bank') :
+             step === 'INPUT_PASSWORD' ? (currentLang === 'AM' ? 'መጠን ይምረጡ እና ያስገቡ' : 'Select Amount & Submit') :
              t('withdraw_final_desc')}
           </p>
         </div>
 
         {/* Wizard Step Body */}
         <div className="flex-1 overflow-y-auto">
+          {step !== 'SUCCESS' && !(isIntern && step !== 'REGISTER') && (
+            <div className="flex items-center justify-between gap-2 px-6 pt-5 pb-1">
+              {[
+                { id: 'WALLET', num: '1', label: 'Wallet' },
+                { id: 'BANK', num: '2', label: 'Bank' },
+                { id: 'AMOUNT', num: '3', label: 'Amount' },
+              ].map((item, idx) => {
+                const order = {
+                  CHOOSE_WALLET: 0,
+                  REGISTER: 1,
+                  CHOOSE_ACCOUNT: 1,
+                  INPUT_PASSWORD: 2,
+                  SUCCESS: 3,
+                };
+                const active = order[step] === idx;
+                const done = order[step] > idx;
+                return (
+                  <div key={item.id} className="flex-1 flex flex-col items-center gap-1.5">
+                    <div
+                      className={cn(
+                        'w-full h-1.5 rounded-full transition-colors',
+                        active || done ? 'bg-rose-600' : 'bg-slate-200'
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        'text-[10px] font-bold uppercase tracking-wider',
+                        active ? 'text-rose-600' : done ? 'text-slate-700' : 'text-slate-400'
+                      )}
+                    >
+                      {item.num}. {item.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {formError && (
             <div className="mx-6 mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-center">
               {formError}
@@ -393,50 +420,26 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
                     />
                   </div>
                 </div>
-
-                {/* Secure Security Payment Password */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">{t('withdraw_payment_pwd')}</label>
-                  <div className="relative">
-                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                    <input 
-                      type={showPaymentPassword ? 'text' : 'password'}
-                      maxLength={6}
-                      value={paymentPassword}
-                      onChange={(e) => setPaymentPassword(e.target.value.replace(/\D/g, ''))}
-                      placeholder="6-digit payment password"
-                      className="w-full bg-white border-2 border-gray-100 rounded-2xl pl-12 pr-12 py-3.5 text-sm font-black text-gray-900 focus:border-rose-600 focus:outline-none transition-colors"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowPaymentPassword(!showPaymentPassword);
-                        WebApp.HapticFeedback.impactOccurred('light');
-                      }}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
-                    >
-                      {showPaymentPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </div>
               </div>
 
               {/* Action Buttons */}
               <div className="flex gap-3 pt-2">
                 <button 
                   type="button"
-                  onClick={onClose}
-                  className="flex-1 bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all"
+                  onClick={() => {
+                    setFormError(null);
+                    setStep(hasRegisteredBank ? 'CHOOSE_ACCOUNT' : 'CHOOSE_WALLET');
+                  }}
+                  className="flex-1 bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  Exit
+                  {t('recharge_back')}
                 </button>
                 <button 
                   type="submit"
                   disabled={isSaving}
-                  className="flex-[2] bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all disabled:opacity-50"
+                  className="flex-[2] bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  {isSaving ? "Saving..." : (currentLang === 'AM' ? 'አሁን ይመዝግቡ' : 'JOIN NOW')}
+                  {isSaving ? "Saving..." : (currentLang === 'AM' ? 'አስቀምጥ እና ቀጥል' : 'Save & Next')}
                 </button>
               </div>
             </form>
@@ -458,8 +461,8 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
                   type="button"
                   onClick={() => {
                     setWallet('INCOME');
+                    setFormError(null);
                     WebApp.HapticFeedback.impactOccurred('light');
-                    setStep('CHOOSE_ACCOUNT');
                   }}
                   className={cn(
                     "p-5 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 text-left hover:border-rose-500 active:scale-[0.99] cursor-pointer",
@@ -488,8 +491,8 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
                   type="button"
                   onClick={() => {
                     setWallet('PERSONAL');
+                    setFormError(null);
                     WebApp.HapticFeedback.impactOccurred('light');
-                    setStep('CHOOSE_ACCOUNT');
                   }}
                   className={cn(
                     "p-5 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 text-left hover:border-rose-500 active:scale-[0.99] cursor-pointer",
@@ -518,9 +521,20 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
                 <button 
                   type="button"
                   onClick={onClose}
-                  className="w-full bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all"
+                  className="flex-1 bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all cursor-pointer"
                 >
                   Exit
+                </button>
+                <button 
+                  type="button"
+                  onClick={() => {
+                    setFormError(null);
+                    WebApp.HapticFeedback.impactOccurred('medium');
+                    setStep(hasRegisteredBank ? 'CHOOSE_ACCOUNT' : 'REGISTER');
+                  }}
+                  className="flex-[2] bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  {currentLang === 'AM' ? 'ቀጥል' : 'Next'}
                 </button>
               </div>
             </div>
@@ -535,66 +549,40 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
                 </p>
               </div>
 
-              {/* Credit Card layout button */}
+              {/* Minimal Bank Account Card */}
               <button
                 type="button"
                 onClick={() => {
                   WebApp.HapticFeedback.impactOccurred('medium');
                   setStep('INPUT_PASSWORD');
                 }}
-                className="w-full text-left bg-gradient-to-br from-slate-900 via-slate-850 to-indigo-950 p-6 rounded-3xl relative overflow-hidden shadow-2xl active:scale-[0.98] transition-all group hover:shadow-indigo-100/50 cursor-pointer border border-white/10"
+                className="w-full text-left bg-white border-2 border-slate-200 hover:border-rose-500 p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm active:scale-[0.98] transition-all cursor-pointer group"
               >
-                {/* Visual gradients inside registered card */}
-                <div className="absolute -right-10 -bottom-10 w-44 h-44 bg-pink-500/15 rounded-full blur-2xl group-hover:bg-pink-500/25 transition-all" />
-                <div className="absolute -left-10 -top-10 w-44 h-44 bg-indigo-500/15 rounded-full blur-2xl group-hover:bg-indigo-500/25 transition-all" />
-
-                <div className="relative flex justify-between items-start mb-8">
-                  <div>
-                    <span className="text-[9px] font-black tracking-widest text-indigo-300/40 uppercase">E-BANK ACCOUNT</span>
-                    <h4 className="text-lg font-black text-white italic tracking-tight mt-1">
-                      {bankName === 'CBE' ? 'Commercial Bank of Ethiopia' : bankName || 'Associated Bank'}
-                    </h4>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                    <Landmark size={18} />
                   </div>
-                  <div className="p-2.5 bg-white/10 rounded-xl text-indigo-300 shrink-0">
-                    <Landmark size={22} className="stroke-[2.5]" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-black text-slate-900 truncate uppercase">
+                      {accountName || 'No Name'}
+                    </p>
+                    <p className="text-xs font-mono font-bold text-slate-600 truncate mt-0.5">
+                      {accountNumber || '—'}
+                    </p>
                   </div>
                 </div>
-
-                {/* EMV Card Chip Decoration */}
-                <div className="w-10 h-7 bg-gradient-to-r from-amber-300 to-yellow-500 rounded-md relative overflow-hidden mb-6 opacity-80 shadow-md">
-                  <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-black/10 -translate-y-1/2" />
-                  <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-black/10 -translate-x-1/2" />
-                  <div className="absolute inset-1.5 border border-black/10 rounded-sm" />
-                </div>
-
-                <div className="relative space-y-4">
-                  <div className="text-xl font-mono text-indigo-100 font-bold tracking-widest">
-                    {accountNumber ? accountNumber.replace(/(.{4})/g, '$1 ') : '•••• •••• •••• ••••'}
-                  </div>
-                  <div className="flex justify-between items-end">
-                    <div>
-                      <span className="text-[8px] font-bold text-indigo-200/40 uppercase tracking-wider block">Account Holder</span>
-                      <span className="text-xs font-black text-white uppercase tracking-tight">{accountName || 'No Name'}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 rounded-full text-[9px] font-black uppercase tracking-tight shadow-sm shrink-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      TAP TO CHOOSE
-                    </div>
-                  </div>
+                <div className="w-8 h-8 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 group-hover:bg-rose-600 group-hover:text-white transition-colors">
+                  <ChevronRight size={18} />
                 </div>
               </button>
 
               <div className="flex flex-col gap-3 py-1">
                 <button
                   type="button"
-                  onClick={() => setStep('CHOOSE_WALLET')}
-                  className="text-xs font-black text-rose-600 uppercase underline text-center italic cursor-pointer"
-                >
-                  {currentLang === 'AM' ? '← ወደ ኋላ ይመለሱ ቦርሳ ይምረጡ' : '← Go back and choose wallet'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStep('REGISTER')}
+                  onClick={() => {
+                    setFormError(null);
+                    setStep('REGISTER');
+                  }}
                   className="text-xs font-black text-slate-500 uppercase underline text-center italic cursor-pointer"
                 >
                   ✏️ {currentLang === 'AM' ? 'የተመዘገበ አካውንት ዝርዝር ለመቀየር እዚህ ይጫኑ' : 'Change details / Register account'}
@@ -604,33 +592,56 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
               <div className="flex gap-3">
                 <button 
                   type="button"
-                  onClick={onClose}
-                  className="flex-1 bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all"
+                  onClick={() => {
+                    setFormError(null);
+                    setStep('CHOOSE_WALLET');
+                  }}
+                  className="flex-1 bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  Exit
+                  {t('recharge_back')}
                 </button>
                 <button 
                   type="button"
-                  onClick={() => setStep('INPUT_PASSWORD')}
-                  className="flex-[2] bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all"
+                  onClick={() => {
+                    setFormError(null);
+                    WebApp.HapticFeedback.impactOccurred('medium');
+                    setStep('INPUT_PASSWORD');
+                  }}
+                  className="flex-[2] bg-gray-900 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  {currentLang === 'AM' ? 'አረጋግጥ እና ቀጥል' : 'Confirm & Continue'}
+                  {currentLang === 'AM' ? 'ቀጥል' : 'Next'}
                 </button>
               </div>
             </div>
           ) : step === 'INPUT_PASSWORD' ? (
             <form key="withdraw-step-password" onSubmit={handleFinalConfirmSubmit} className="p-6 space-y-6">
-              {/* Wallet Info Display */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
-                  {currentLang === 'AM' ? 'የተመረጠ የመነሻ ቦርሳ' : 'Selected Wallet'}
-                </label>
-                <div className="bg-gradient-to-r from-gray-50 to-slate-50 border border-gray-150 rounded-2xl p-4 flex items-center justify-between shadow-sm">
+              {/* Wallet & Bank Summary Display */}
+              <div className="grid grid-cols-1 gap-2.5">
+                <div className="bg-gradient-to-r from-gray-50 to-slate-50 border border-gray-150 rounded-2xl p-3.5 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-2">
-                    <Wallet className="text-rose-600 shrink-0" size={18} />
-                    <span className="text-sm font-black text-gray-950 italic">{wallet === 'INCOME' ? t('nav_income') : t('balance_personal')} Wallet</span>
+                    <Wallet className="text-rose-600 shrink-0" size={17} />
+                    <span className="text-xs font-black text-gray-950 italic">{wallet === 'INCOME' ? t('nav_income') : t('balance_personal')} Wallet</span>
                   </div>
-                  <span className="text-lg font-black text-rose-600 italic">ETB {currentBalance.toFixed(2)}</span>
+                  <span className="text-base font-black text-rose-600 italic">ETB {currentBalance.toFixed(2)}</span>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Landmark className="text-slate-600 shrink-0" size={16} />
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-900 truncate">{bankName === 'CBE' ? 'Commercial Bank of Ethiopia' : bankName || 'Bank Account'}</p>
+                      <p className="text-[10px] font-mono font-bold text-slate-500 truncate">{accountNumber}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormError(null);
+                      setStep(hasRegisteredBank ? 'CHOOSE_ACCOUNT' : 'REGISTER');
+                    }}
+                    className="text-[10px] font-black uppercase text-rose-600 underline shrink-0 cursor-pointer"
+                  >
+                    {currentLang === 'AM' ? 'ቀይር' : 'Change'}
+                  </button>
                 </div>
               </div>
 
@@ -649,6 +660,7 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
                           type="button"
                           onClick={() => {
                             setAmount(val.toString());
+                            setFormError(null);
                             WebApp.HapticFeedback.selectionChanged();
                           }}
                           className={cn(
@@ -683,51 +695,22 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
                 )}
               </div>
 
-              {/* Security PIN code */}
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
-                  {currentLang === 'AM' ? 'ባለ 6 አሃዝ የክፍያ የይለፍ ቃል ያስገቡ' : 'Security Payment Password'}
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                  <input 
-                    type={showVerifyPassword ? 'text' : 'password'}
-                    maxLength={6}
-                    value={verifyPassword}
-                    onChange={(e) => setVerifyPassword(e.target.value.replace(/\D/g, ''))}
-                    placeholder="••••••"
-                    className="w-full bg-white border-2 border-gray-100 rounded-2xl pl-12 pr-12 py-3.5 text-center text-xl font-black tracking-[0.2em] text-gray-900 focus:border-rose-600 focus:outline-none transition-colors shadow-inner"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowVerifyPassword(!showVerifyPassword);
-                      WebApp.HapticFeedback.impactOccurred('light');
-                    }}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
-                  >
-                    {showVerifyPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-                <p className="text-[9px] text-center text-gray-400 font-bold uppercase italic mt-1.5">
-                  {currentLang === 'AM' ? 'ክፍያውን ለማጠናቀቅ ቀደም ብለው የመዘገቡትን 6 አሃዝ የይለፍ ቃል ያስገቡ' : 'Verify with the 6-digit payment password you created'}
-                </p>
-              </div>
-
               <div className="flex gap-3">
                 <button 
                   type="button"
-                  onClick={() => setStep('CHOOSE_ACCOUNT')}
-                  className="flex-1 bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all"
+                  onClick={() => {
+                    setFormError(null);
+                    setStep(hasRegisteredBank ? 'CHOOSE_ACCOUNT' : 'REGISTER');
+                  }}
+                  className="flex-1 bg-gray-100 text-gray-500 py-4 rounded-2xl font-black text-sm uppercase active:scale-[0.98] transition-all cursor-pointer"
                 >
                   {t('recharge_back')}
                 </button>
                 <button 
                   type="submit"
-                  className="flex-[2] bg-gradient-to-r from-rose-600 to-pink-700 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl shadow-rose-100 active:scale-[0.98] transition-all"
+                  className="flex-[2] bg-gradient-to-r from-rose-600 to-pink-700 text-white py-4 rounded-2xl font-black text-sm uppercase shadow-xl shadow-rose-100 active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  {currentLang === 'AM' ? 'ክፍያውን አጠናቅቅ' : 'Verify & Withdraw'}
+                  {currentLang === 'AM' ? 'ክፍያውን አጠናቅቅ' : 'Submit Withdrawal'}
                 </button>
               </div>
             </form>

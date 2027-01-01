@@ -43,7 +43,8 @@ import {
   Info,
   ExternalLink,
   Gift,
-  Disc
+  Disc,
+  Send
 } from 'lucide-react';
 import { JOBS, INVESTMENTS, JobLevel, UP_LEVEL_RULES, TASK_RULES, POSITION_RULES } from './constants';
 import { cn } from './lib/utils';
@@ -65,9 +66,9 @@ import { LoginPage } from './components/LoginPage';
 import { GiftBoxModal } from './components/GiftBoxModal';
 import { LuckyWheelModal } from './components/LuckyWheelModal';
 import { ShareBalanceModal } from './components/ShareBalanceModal';
+import { CommunityModal } from './components/CommunityModal';
 import { WhiteScreenLockoutOverlay, UnlockCodeRedeemModal } from './components/WhiteScreenLockoutOverlay';
 import { InviteGiftSection, InviteGiftCreditResult } from './components/InviteGiftSection';
-import { ApkDownloadButton } from './components/ApkDownloadButton';
 import { ApkDownloadButton } from './components/ApkDownloadButton';
 import {
   INVITE_BONUS_AMOUNT,
@@ -381,6 +382,7 @@ export default function App() {
   const [showUnlockCodeModal, setShowUnlockCodeModal] = useState(false);
   const [showLuckyWheelModal, setShowLuckyWheelModal] = useState(false);
   const [showShareBalanceModal, setShowShareBalanceModal] = useState(false);
+  const [showCommunityModal, setShowCommunityModal] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -921,8 +923,11 @@ export default function App() {
   };
 
   const showNotification = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
+    if (type === 'success') {
+      WebApp.HapticFeedback.notificationOccurred('success');
+      return;
+    }
     setNotification({ message, type });
-    if (type === 'success') WebApp.HapticFeedback.notificationOccurred('success');
     if (type === 'error') WebApp.HapticFeedback.notificationOccurred('error');
     setTimeout(() => setNotification(null), 3000);
   };
@@ -969,8 +974,8 @@ export default function App() {
     const giftTag = verified.data.giftTag || 'INV';
     const rewardLabel =
       giftTag === 'INV'
-        ? `Invite Gift Bonus (${verified.data.inviteeName})`
-        : `${giftTag} 10% Job Gift (${verified.data.inviteeName})`;
+        ? `12% Invite Bonus (${verified.data.inviteeName})`
+        : `${giftTag} 12% Invite Bonus (${verified.data.inviteeName})`;
 
     const stored = await recordClaimedInviteGiftReward({
       inviterPhone: activePhone,
@@ -1031,6 +1036,7 @@ export default function App() {
             timestamp: serverTimestamp(),
           });
 
+          globalHistoryLastFetchedAt = 0;
           setBalance(prev => ({
             ...prev,
             income: (prev.income || 0) + rewardAmount,
@@ -1062,7 +1068,7 @@ export default function App() {
     }
 
     if (creditImmediately) {
-      showNotification(`+${rewardAmount} ETB ${giftTag === 'INV' ? 'invite reward' : `${giftTag} 10% gift`} added to your wallet!`, 'success');
+      showNotification(`+${rewardAmount} ETB ${giftTag === 'INV' ? '12% invite bonus' : `${giftTag} 12% invite bonus`} added to your wallet!`, 'success');
       return {
         ok: true,
         status: 'credited',
@@ -1215,6 +1221,10 @@ export default function App() {
     }
     if (action === 'Profile') {
       setActivePage('PROFILE');
+      return;
+    }
+    if (action === 'COMMUNITY') {
+      setShowCommunityModal(true);
       return;
     }
     if (action === 'SUPPORT_CENTER' || action === 'TELEGRAM' || action === 'Support' || action === 'About us' || action === 'Help' || action === t('support_center') || action === 'Support Messages') {
@@ -1647,7 +1657,7 @@ export default function App() {
             console.warn('Error releasing locked invite bonuses on upgrade:', relErr);
           }
 
-          // 2. Generate 10% Job-Join Gift Code for the inviter (same cryptographic gift-code flow as invitation bonus)
+          // 2. Generate 12% Job-Join Gift Code for the inviter (same cryptographic gift-code flow as invitation bonus)
           if (deposit > 0) {
             const inviteState = getInviteStateForPhone(activePhone);
             const inviterPhone = inviteState.verifiedInviterPhone || userProfile?.invitedBy || '';
@@ -1680,7 +1690,7 @@ export default function App() {
         releasedInviteAmount > 0 ? ` +ETB ${releasedInviteAmount} locked invite bonus unlocked!` : '';
       const extraGiftMsg =
         generatedJobGiftAmount > 0
-          ? ` Open Gift page to send your inviter's 10% (${generatedJobGiftAmount} ETB) gift code!`
+          ? ` Open Gift page to send your inviter's one-time 12% (${generatedJobGiftAmount} ETB) bonus code (not deducted from your balance)!`
           : '';
       if (levelBonus > 0) {
         showNotification(
@@ -1910,11 +1920,11 @@ export default function App() {
 
   if (isLoadingAuth) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-[#0E1322] select-none gap-4">
-        <div className="w-22 h-22 rounded-[22px] bg-gradient-to-br from-blue-500 to-blue-800 flex items-center justify-center shadow-2xl shadow-blue-600/35 p-3">
-          <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-contain rounded-xl" />
+      <div className="flex flex-col items-center justify-center h-screen bg-[#0E1322] select-none gap-4 px-6 text-center">
+        <div className="w-[88px] h-[88px] rounded-[22px] overflow-hidden shadow-2xl shadow-blue-600/35">
+          <img src="/pwa-192x192.png" alt="Sunshine's Library" className="w-full h-full object-cover" />
         </div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-white">EarnOva</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-white">Sunshine's Library</h1>
         <Loader2 className="w-5 h-5 text-blue-400 animate-spin mt-1" />
       </div>
     );
@@ -1967,7 +1977,7 @@ export default function App() {
             <p className="text-xs text-neutral-400 leading-relaxed mb-8">
               {currentLang === 'AM' 
                 ? 'ይህ አካውንት በህግና ደንብ መጣስ ምክንያት ለጊዜው ታግዷል። እባክዎን ማብራሪያ ለማግኘት የደንበኞች አገልግሎትን ያነጋግሩ።' 
-                : 'Your EarnOva account has been temporarily locked or suspended due to a compliance verification review. Please contact support immediately to help restore access.'}
+                : "Your Sunshine's Library account has been temporarily locked or suspended due to a compliance verification review. Please contact support immediately to help restore access."}
             </p>
             <div className="flex flex-col gap-3 w-full max-w-xs">
               <button
@@ -2007,7 +2017,7 @@ export default function App() {
       
       {/* Global Notification */}
       <AnimatePresence>
-        {notification && (
+        {notification && notification.type !== 'success' && (
           <motion.div 
             key="global-notification"
             initial={{ opacity: 0, y: -50 }}
@@ -2015,12 +2025,11 @@ export default function App() {
             exit={{ opacity: 0, y: -50 }}
             className={cn(
               "fixed top-20 left-4 right-4 z-[100] p-4 rounded-2xl shadow-2xl flex items-center gap-3 border backdrop-blur-md",
-              notification.type === 'success' ? "bg-emerald-500/90 text-white border-emerald-400" : 
               notification.type === 'error' ? "bg-rose-500/90 text-white border-rose-400" :
               "bg-blue-600/90 text-white border-blue-400"
             )}
           >
-            {notification.type === 'success' ? <CheckSquare size={20} /> : notification.type === 'error' ? <Bell size={20} /> : <MessageCircle size={20} />}
+            {notification.type === 'error' ? <Bell size={20} /> : <MessageCircle size={20} />}
             <p className="text-xs font-black uppercase tracking-tight">{notification.message}</p>
           </motion.div>
         )}
@@ -2300,22 +2309,16 @@ export default function App() {
               </div>
 
               <div className="space-y-1.5 pt-2">
-                <div className="w-16 h-16 bg-gradient-to-tr from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-xl shadow-blue-500/20 overflow-hidden">
-                  <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
+                <div className="w-16 h-16 rounded-2xl overflow-hidden mx-auto shadow-xl shadow-blue-500/20">
+                  <img src="/pwa-192x192.png" alt="Sunshine's Library" className="w-full h-full object-cover" />
                 </div>
-                <h3 className="text-lg font-black italic text-white uppercase tracking-tight pt-1 leading-none">DOWNLOAD EarnOva APP</h3>
+                <h3 className="text-lg font-black italic text-white uppercase tracking-tight pt-1 leading-none">Sunshine's Library</h3>
                 <p className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Install to your device for instant launch and premium access</p>
               </div>
 
               <ApkDownloadButton
-                label="Download EarnOva.apk (Android)"
-                showReleaseFallback={false}
-                className="rounded-2xl py-3.5 text-[11px] font-black uppercase tracking-wider shadow-lg shadow-blue-500/20"
-              />
-
-              <ApkDownloadButton
-                label="Download EarnOva.apk (Android)"
-                showReleaseFallback={false}
+                label="Download Sunshine's Library (APK)"
+                tone="dark"
                 className="rounded-2xl py-3.5 text-[11px] font-black uppercase tracking-wider shadow-lg shadow-blue-500/20"
               />
 
@@ -2503,6 +2506,15 @@ export default function App() {
           </motion.div>
         )}
 
+        {showCommunityModal && (
+          <motion.div key="community-modal-wrapper" className="contents">
+            <CommunityModal
+              isOpen={showCommunityModal}
+              onClose={() => setShowCommunityModal(false)}
+            />
+          </motion.div>
+        )}
+
         {showShareBalanceModal && (
           <motion.div key="share-balance-modal-wrapper" className="contents">
             <ShareBalanceModal 
@@ -2511,6 +2523,7 @@ export default function App() {
               personalBalance={balance.personal}
               incomeBalance={balance.income}
               currentUserPhone={userProfile?.phoneNumber || localStorage.getItem('earnova_logged_in_phone') || ''}
+              currentJobLevel={currentJobLevel}
               onShareSuccess={(amount, fee, sourceWallet) => {
                 setBalance(prev => {
                   if (sourceWallet === 'income') {
@@ -2557,38 +2570,22 @@ function Header({ onAction, currentLang, setCurrentLang, t }: { onAction: (a: st
 
   return (
     <header className="flex-shrink-0 z-[60] bg-white/95 backdrop-blur-md border-b border-slate-200/70">
-      <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-      <div className="flex items-center gap-2 shrink-0">
-        <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center overflow-hidden shadow-sm">
-          <img src="/icon.svg" alt="EarnOva" className="w-full h-full object-cover" />
+      <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5 min-w-0 shrink">
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden shadow-sm shrink-0">
+          <img src="/pwa-192x192.png" alt="Sunshine's Library" className="w-full h-full object-cover" />
         </div>
-        <span className="text-slate-900 font-bold text-lg tracking-tight whitespace-nowrap">EarnOva</span>
+        <span className="text-slate-900 font-bold text-[17px] sm:text-lg tracking-tight whitespace-nowrap truncate">Sunshine's Library</span>
       </div>
-      <div className="flex items-center gap-2 relative shrink-0">
-        <button 
-          type="button"
-          onClick={() => onAction('Tutorial')} 
-          className="min-w-[40px] min-h-[40px] p-2 bg-slate-50 rounded-full text-slate-600 hover:text-blue-600 hover:bg-blue-50 active:scale-95 transition-colors border border-slate-200/70 flex items-center justify-center"
-          title="Onboarding Tour"
-          aria-label="Onboarding Tour"
-        >
-          <HelpCircle size={18} />
-        </button>
-        <button
-          type="button"
-          onClick={() => onAction('Profile')}
-          className="min-w-[40px] min-h-[40px] p-2 bg-slate-50 rounded-full text-slate-600 hover:text-blue-600 hover:bg-blue-50 active:scale-95 transition-colors border border-slate-200/70 flex items-center justify-center"
-          aria-label="Profile"
-        >
-          <User size={18} />
-        </button>
+      <div className="flex items-center relative shrink-0">
         <button 
           type="button"
           onClick={() => setShowLangs(!showLangs)} 
-          className="min-h-[40px] flex items-center gap-1.5 text-slate-700 hover:text-blue-600 font-semibold px-3 py-1.5 bg-slate-50 hover:bg-blue-50 border border-slate-200/70 rounded-full text-xs active:scale-95 transition-colors whitespace-nowrap"
+          className="min-w-[40px] min-h-[40px] p-2 bg-slate-50 rounded-full text-slate-600 hover:text-blue-600 hover:bg-blue-50 active:scale-95 transition-colors border border-slate-200/70 flex items-center justify-center"
+          title="Change language"
+          aria-label="Change language"
         >
-          <Globe size={15} />
-          {langs.find(l => l.id === currentLang)?.label.split(' ')[0]}
+          <Globe size={18} />
         </button>
 
         <AnimatePresence>
@@ -2794,15 +2791,16 @@ function HomePage({ currentJobLevel, onJoinJob, handleAction, t, signedContracts
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-4 sm:grid-cols-7 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-4 sm:grid-cols-8 gap-2.5 sm:gap-3">
         {[
           { label: 'RECHARGE', icon: ArrowUpCircle, color: 'bg-blue-600', tKey: 'btn_recharge' },
           { label: 'WITHDRAW', icon: ArrowDownCircle, color: 'bg-indigo-600', tKey: 'btn_withdraw' },
           { label: 'TEAM', icon: Users, color: 'bg-emerald-600', tKey: 'income_team_size' },
-          { label: 'TELEGRAM', icon: MessageCircle, color: 'bg-sky-600', tKey: 'support_center' },
+          { label: 'Financial Record', icon: ScrollText, color: 'bg-teal-600', tKey: 'financial_record' },
           { label: 'GIFT_BOX', icon: Gift, color: 'bg-rose-600', tKey: 'gift_box' },
           { label: 'LUCKY_WHEEL', icon: Disc, color: 'bg-amber-600', tKey: 'lucky_wheel' },
           { label: 'SHARE_BALANCE', icon: Share2, color: 'bg-violet-600', tKey: 'share_balance' },
+          { label: 'COMMUNITY', icon: Send, color: 'bg-sky-500', tKey: 'community_support' },
         ].map((action, idx) => (
           <button
             type="button"
@@ -3585,12 +3583,12 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
           
           <div ref={table2Ref} className="bg-white/75 backdrop-blur-[2px] p-2 rounded-xl">
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-center border-collapse min-w-max bg-white/70">
+              <table className="w-full text-center border-collapse bg-white/70">
                 <thead>
-                  <tr className="bg-slate-600/90 text-white text-[9px] uppercase font-black tracking-widest whitespace-nowrap">
+                  <tr className="bg-slate-600/90 text-white text-[9px] uppercase font-black tracking-widest">
                     <th className="p-2 border border-slate-300">{t('income_up_level')}</th>
-                    <th className="p-2 border border-slate-300">Direct Bonus %</th>
-                    <th className="p-2 border border-slate-300">Direct Referral Bonus (ETB)</th>
+                    <th className="p-2 border border-slate-300">Bonus %</th>
+                    <th className="p-2 border border-slate-300">Referral Bonus (ETB)</th>
                   </tr>
                 </thead>
                 <tbody className="text-[10px] font-black text-slate-800 bg-transparent">
@@ -3610,7 +3608,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
         {/* Direct Referral Bonus Explanation */}
         <div className="p-4 rounded-2xl border border-white/80 bg-white/65 backdrop-blur-[2px] space-y-2 shadow-sm text-center">
           <p className="text-[11px] font-bold text-slate-700 leading-relaxed">
-            Earn a 12% direct referral bonus only when someone you directly invited joins or upgrades a job level. There are no multi-level (A, B, C) tiers and no commission from tasks completed by others.
+            Earn a 12% direct referral bonus when someone you directly invited joins or upgrades a job level.
           </p>
         </div>
 
@@ -3764,7 +3762,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
           <div className="relative rounded-2xl overflow-hidden h-40 shadow-md border border-slate-200/80 bg-gradient-to-br from-[#0f1f3d] via-[#1b3158] to-[#0b1326] flex items-center justify-between px-5 gap-3">
             <div className="relative z-10 max-w-[50%] space-y-1">
               <p className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
-                EarnOva Library
+                Sunshine's Library
               </p>
               <h4 className="text-base sm:text-lg font-serif font-bold text-white leading-tight">
                 Real Books, Daily Rewards
@@ -3795,7 +3793,7 @@ function IncomePage({ t, currentLang }: { t: any, currentLang: Language }) {
 const DEFAULT_FALLBACK_VIDEO_TASKS = [
   {
     id: 'earnova-def-ad-01',
-    title: 'EarnOva Smart Investment Portfolio Allocation Strategy',
+    title: "Sunshine's Library Smart Investment Portfolio Allocation Strategy",
     url: 'https://www.youtube.com/watch?v=gT_PccP-Fq0',
     category: 'BOOK RATING',
     commission: 5.0,
@@ -5018,6 +5016,7 @@ function ProfilePage({
           bItems.push({
             id: d.id,
             amount: Number(data.amount) || 0,
+            type: data.type || '',
             date: dateObj
           });
         });
@@ -5048,6 +5047,7 @@ function ProfilePage({
           const serializedBonuses = bItems.map(it => ({
             id: it.id,
             amount: it.amount,
+            type: it.type || '',
             dateStr: it.date ? it.date.toISOString() : null
           }));
           localStorage.setItem(`earnova_stats_bonuses_${uid}`, JSON.stringify(serializedBonuses));
@@ -5071,6 +5071,7 @@ function ProfilePage({
               setBonusItems(parsed.map(b => ({
                 id: b.id,
                 amount: b.amount,
+                type: b.type || '',
                 date: b.dateStr ? new Date(b.dateStr) : null
               })));
             }
@@ -5130,11 +5131,34 @@ function ProfilePage({
     }
   });
 
+  let refBonusTodaySum = 0;
+  let refBonusYesterdaySum = 0;
+  let refBonusWeekSum = 0;
+  let refBonusMonthSum = 0;
+  bonusItems.forEach((b) => {
+    if (b.type === 'referral_bonus' && b.date) {
+      const time = b.date.getTime();
+      const amt = Number(b.amount) || 0;
+      if (time >= todayStart.getTime() && time <= todayEnd.getTime()) {
+        refBonusTodaySum += amt;
+      }
+      if (time >= yesterdayStart.getTime() && time <= yesterdayEnd.getTime()) {
+        refBonusYesterdaySum += amt;
+      }
+      if (time >= weekStart.getTime()) {
+        refBonusWeekSum += amt;
+      }
+      if (time >= monthStart.getTime()) {
+        refBonusMonthSum += amt;
+      }
+    }
+  });
+
   const todayTaskIncomeValue = tasksClaimedToday * matchedJob.eachOrder;
-  const todayOverallIncome = Math.max(dbTodaySum, todayTaskIncomeValue);
-  const yesterdayOverallIncome = dbYesterdaySum;
-  const weeklyOverallIncome = Math.max(dbWeekSum, todayOverallIncome);
-  const monthlyOverallIncome = Math.max(dbMonthSum, weeklyOverallIncome);
+  const todayOverallIncome = Math.max(dbTodaySum, todayTaskIncomeValue) + refBonusTodaySum;
+  const yesterdayOverallIncome = dbYesterdaySum + refBonusYesterdaySum;
+  const weeklyOverallIncome = Math.max(dbWeekSum, Math.max(dbTodaySum, todayTaskIncomeValue)) + refBonusWeekSum;
+  const monthlyOverallIncome = Math.max(dbMonthSum, Math.max(dbWeekSum, Math.max(dbTodaySum, todayTaskIncomeValue))) + refBonusMonthSum;
 
   const totalOverallIncome = balance.income + (balance.recommended || 0) + (balance.teamTasks || 0);
 

@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   History,
   Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { collection, doc, updateDoc, increment, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -23,6 +24,7 @@ import {
   SHARE_BALANCE_PREFIX,
   SHARE_BALANCE_TTL_SECONDS,
   generateShareBalanceCode,
+  isRegularUserLevel,
   maskInviterPhone,
   normalizeInvitePhone,
   verifyShareBalanceCode,
@@ -44,6 +46,7 @@ interface ShareBalanceModalProps {
   personalBalance: number;
   incomeBalance: number;
   currentUserPhone: string;
+  currentJobLevel?: string;
   onShareSuccess: (amount: number, fee: number, sourceWallet: 'personal' | 'income', code: string) => void;
   onClaimSuccess?: (amount: number, code: string) => void;
   t: any;
@@ -55,9 +58,11 @@ export function ShareBalanceModal({
   personalBalance,
   incomeBalance,
   currentUserPhone,
+  currentJobLevel,
   onShareSuccess,
   onClaimSuccess,
 }: ShareBalanceModalProps) {
+  const isRegularUser = isRegularUserLevel(currentJobLevel);
   const [activeTab, setActiveTab] = useState<'send' | 'claim'>('send');
   const [receiverPhone, setReceiverPhone] = useState('');
   const [amountStr, setAmountStr] = useState('');
@@ -146,6 +151,11 @@ export function ShareBalanceModal({
   const handleGenerateCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!isRegularUser) {
+      setError('Regular Users Only (JOB1+). Only regular users can generate or share balance codes.');
+      return;
+    }
 
     const cleanPhone = receiverPhone.trim();
     if (!cleanPhone) {
@@ -245,6 +255,11 @@ export function ShareBalanceModal({
   const handleClaimCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!isRegularUser) {
+      setError('Regular Users Only (JOB1+). Only regular users can claim shared balance codes.');
+      return;
+    }
 
     if (!claimInput.trim()) {
       setError(`Please paste a valid ${SHARE_BALANCE_PREFIX}... balance code.`);
@@ -386,6 +401,19 @@ export function ShareBalanceModal({
 
             {/* Content */}
             <div className="overflow-y-auto p-5 space-y-4">
+              {/* Clear Regular Users Only Notice */}
+              <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 flex items-start gap-2.5">
+                <AlertTriangle size={18} className="text-amber-700 shrink-0 mt-0.5" />
+                <div className="text-[11px] leading-snug text-amber-950">
+                  <p className="font-black uppercase tracking-wide text-amber-900">
+                    Regular Users Only (JOB1+)
+                  </p>
+                  <p className="font-semibold mt-0.5">
+                    Only Regular Users can share or claim balance. Your balance is deducted immediately when you generate a code — if sent to a non-regular user or if it expires, the money will be lost and cannot be refunded.
+                  </p>
+                </div>
+              </div>
+
               {activeTab === 'send' ? (
                 generatedData ? (
                   <motion.div
@@ -556,13 +584,13 @@ export function ShareBalanceModal({
                           value={receiverPhone}
                           onChange={(e) => setReceiverPhone(e.target.value)}
                           placeholder="e.g. 0911223344"
-                          className="w-full bg-white border-2 border-slate-300 rounded-2xl pl-10 pr-4 py-3 text-xs font-black text-slate-950 placeholder-slate-400 focus:border-slate-950 focus:outline-none"
-                          disabled={isSubmitting}
+                          className="w-full bg-white border-2 border-slate-300 rounded-2xl pl-10 pr-4 py-3 text-xs font-black text-slate-950 placeholder-slate-400 focus:border-slate-950 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                          disabled={isSubmitting || !isRegularUser}
                         />
                         <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                       </div>
                       <p className="text-[10px] font-semibold text-slate-600 pl-1">
-                        Only this phone number can claim it. Code expires in <strong>10 minutes</strong>.
+                        <strong>Regular Users Only:</strong> Only this phone number (JOB1+) can claim it. Code expires in <strong>10 minutes</strong>.
                       </p>
                     </div>
 
@@ -580,8 +608,8 @@ export function ShareBalanceModal({
                           placeholder="0.00"
                           min="1"
                           step="any"
-                          className="w-full bg-white border-2 border-slate-300 rounded-2xl pl-10 pr-12 py-3 text-xs font-black text-slate-950 placeholder-slate-400 focus:border-slate-950 focus:outline-none"
-                          disabled={isSubmitting}
+                          className="w-full bg-white border-2 border-slate-300 rounded-2xl pl-10 pr-12 py-3 text-xs font-black text-slate-950 placeholder-slate-400 focus:border-slate-950 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                          disabled={isSubmitting || !isRegularUser}
                         />
                         <CreditCard size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                         <span className="absolute right-4 top-1/2 -translate-y-1/2 font-black text-slate-600 text-[10px]">
@@ -611,11 +639,15 @@ export function ShareBalanceModal({
 
                     <button
                       type="submit"
-                      disabled={isSubmitting || amount <= 0 || !receiverPhone.trim()}
+                      disabled={isSubmitting || !isRegularUser || amount <= 0 || !receiverPhone.trim()}
                       className="w-full bg-slate-950 hover:bg-slate-800 text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-[0.98] transition-all disabled:opacity-40 flex items-center justify-center gap-2 shadow-sm"
                     >
                       <Send size={14} className="stroke-[2.5]" />
-                      {isSubmitting ? 'Generating Code...' : 'Generate Share Code'}
+                      {!isRegularUser
+                        ? 'Regular Users Only (JOB1+)'
+                        : isSubmitting
+                        ? 'Generating Code...'
+                        : 'Generate Share Code'}
                     </button>
 
                     {/* Recent Sent Codes */}
@@ -731,18 +763,22 @@ export function ShareBalanceModal({
                       value={claimInput}
                       onChange={(e) => setClaimInput(e.target.value)}
                       placeholder={`${SHARE_BALANCE_PREFIX}...`}
-                      className="w-full bg-white border-2 border-slate-300 rounded-2xl p-3 text-xs font-mono font-bold text-slate-950 placeholder-slate-400 focus:border-emerald-700 focus:outline-none resize-none"
-                      disabled={isSubmitting}
+                      className="w-full bg-white border-2 border-slate-300 rounded-2xl p-3 text-xs font-mono font-bold text-slate-950 placeholder-slate-400 focus:border-emerald-700 focus:outline-none resize-none disabled:bg-slate-100 disabled:text-slate-400"
+                      disabled={isSubmitting || !isRegularUser}
                     />
                   </div>
 
                   <button
                     type="submit"
-                    disabled={isSubmitting || !claimInput.trim()}
+                    disabled={isSubmitting || !isRegularUser || !claimInput.trim()}
                     className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-[0.98] transition-all disabled:opacity-40 flex items-center justify-center gap-2 shadow-sm"
                   >
                     <ShieldCheck size={15} />
-                    {isSubmitting ? 'Verifying Code...' : 'Verify & Claim Balance'}
+                    {!isRegularUser
+                      ? 'Regular Users Only (JOB1+)'
+                      : isSubmitting
+                      ? 'Verifying Code...'
+                      : 'Verify & Claim Balance'}
                   </button>
 
                   {historyState.claimedCodes.length > 0 && (

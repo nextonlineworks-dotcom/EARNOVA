@@ -66,6 +66,7 @@ import {
   getCodeLedger,
   getLocalAdminGateHash,
   getUsedCodes,
+  markWithdrawalOrderPaid,
   recordUsedPhone,
   saveCodeToLedger,
   sha256Pin,
@@ -1106,7 +1107,25 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
       setProcessingId(withdrawalId);
       WebApp.HapticFeedback.impactOccurred('medium');
       const item = withdrawals.find(w => w.id === withdrawalId);
-      await updateDoc(doc(db, 'withdrawals', withdrawalId), { status: 'successful' });
+      const paidAt = Date.now();
+      await updateDoc(doc(db, 'withdrawals', withdrawalId), { status: 'successful', paidAt });
+      setWithdrawals(prev => prev.map(w => w.id === withdrawalId ? { ...w, status: 'successful', paidAt } : w));
+      const orderRef = item?.orderRef || item?.taxFtCode || item?.taxReference || item?.transactionId;
+      if (orderRef) {
+        const linked = getLinkedUser(item?.userId || '');
+        const isIncome = (item?.wallet || '').toUpperCase() === 'INCOME';
+        const amt = Number(item?.amount) || 0;
+        markWithdrawalOrderPaid({
+          ref: orderRef,
+          phone: linked?.phoneNumber || item?.userId,
+          amount: amt,
+          netAmount: isIncome ? amt * 0.9 : amt,
+          accountNumber: item?.accountNumber || linked?.bankDetails?.accountNumber,
+          fullName: item?.accountName || linked?.bankDetails?.accountName || linked?.fullName,
+          paidAt,
+          txId: withdrawalId,
+        });
+      }
       const audit = appendAuditLog({
         userId: item?.userId,
         phone: getLinkedUser(item?.userId || '')?.phoneNumber || item?.userId,
@@ -2452,6 +2471,19 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     setUsedCodesState(getUsedCodes());
                     setAutoSignedBanner({ code: entry.code, phone: entry.phone, kind: 'withdrawal' });
                   }}
+                  onMarkOrderPaid={({ ref, txId, paidAt }) => {
+                    setWithdrawals((prev) =>
+                      prev.map((w) => {
+                        const wRef = String(w.orderRef || w.taxFtCode || w.taxReference || w.transactionId || '').toUpperCase();
+                        if ((txId && w.id === txId) || (ref && wRef === ref.toUpperCase())) {
+                          return { ...w, status: 'successful', paidAt };
+                        }
+                        return w;
+                      })
+                    );
+                    setAutoSignedBanner(null);
+                    WebApp.HapticFeedback.notificationOccurred('success');
+                  }}
                 />
                 {autoSignedBanner && autoSignedBanner.kind === 'withdrawal' && (
                   <div className="p-3 bg-amber-500/15 border border-amber-500/40 rounded-2xl flex items-center justify-between gap-2">
@@ -2502,23 +2534,92 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 </div>
 
                 <div className="space-y-3">
-                   {[...withdrawals]
-                     .filter(w => {
-                       const s = (w.status || 'pending').toLowerCase();
-                       if (withdrawalFilter === 'approved') {
-                         return s === 'approved' || s === 'successful';
-                       }
-                       if (withdrawalFilter === 'pending') {
-                         return s === 'pending' || s === 'tax_submitted';
-                       }
-                       return s === withdrawalFilter;
-                     })
-                     .sort((a, b) => {
-                       const dateA = a.timestamp?.toDate ? a.timestamp.toDate() : (a.timestamp ? new Date(a.timestamp) : new Date(0));
-                       const dateB = b.timestamp?.toDate ? b.timestamp.toDate() : (b.timestamp ? new Date(b.timestamp) : new Date(0));
-                       return dateB.getTime() - dateA.getTime();
-                     })
-                     .map(item => (
+                  {(() => {
+                    const filteredWithdrawals = [...withdrawals]
+                      .filter(w => {
+                        const s = (w.status || 'pending').toLowerCase();
+                        if (withdrawalFilter === 'approved') {
+                          return s === 'approved' || s === 'successful';
+                        }
+                        if (withdrawalFilter === 'pending') {
+                          return s === 'pending' || s === 'tax_submitted';
+                        }
+                        return s === withdrawalFilter;
+                      })
+                      .sort((a, b) => {
+                        const dateA = a.timestamp?.toDate ? a.timestamp.toDate() : (a.timestamp ? new Date(a.timestamp) : new Date(0));
+                        const dateB = b.timestamp?.toDate ? b.timestamp.toDate() : (b.timestamp ? new Date(b.timestamp) : new Date(0));
+                        return dateB.getTime() - dateA.getTime();
+                      });
+
+                    if (filteredWithdrawals.length === 0) {
+                      return (
+                        <div className="py-20 text-center opacity-20 uppercase font-black text-[10px] tracking-widest">
+                          No {withdrawalFilter} withdrawals found
+                        </div>
+                      );
+                    }
+
+                    if (withdrawalFilter === 'approved' || withdrawalFilter === 'rejected') {
+                      return (
+                        <div className="bg-[#12182B]/70 border border-white/10 rounded-2xl overflow-hidden">
+                          <div className="grid grid-cols-[1.2fr_1.3fr_0.9fr] gap-2 px-3.5 py-2.5 bg-white/5 border-b border-white/10 text-[9px] font-black uppercase tracking-wider text-slate-400">
+                            <span>Name</span>
+                            <span>Account No.</span>
+                            <span className="text-right">Net Paid</span>
+                          </div>
+                          <div className="divide-y divide-white/5">
+                            {filteredWithdrawals.map((item) => {
+                              const linkedUser = getLinkedUser(item.userId);
+                              const displayName =
+                                item.accountName ||
+                                linkedUser?.bankDetails?.accountName ||
+                                linkedUser?.fullName ||
+                                'N/A';
+                              const acctNum =
+                                item.accountNumber ||
+                                linkedUser?.bankDetails?.accountNumber ||
+                                'N/A';
+                              const isIncome = (item.wallet || '').toUpperCase() === 'INCOME';
+                              const netPaid = isIncome ? Number(item.amount || 0) * 0.9 : Number(item.amount || 0);
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="grid grid-cols-[1.2fr_1.3fr_0.9fr] gap-2 items-center px-3.5 py-3"
+                                >
+                                  <span className="text-[11px] font-bold text-white truncate">
+                                    {displayName}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (acctNum !== 'N/A') {
+                                        try { navigator.clipboard.writeText(acctNum); } catch {}
+                                        WebApp.HapticFeedback.selectionChanged();
+                                      }
+                                    }}
+                                    className="text-left text-[11px] font-mono font-bold text-amber-300 truncate cursor-pointer hover:text-amber-200"
+                                    title="Tap to copy account number"
+                                  >
+                                    {acctNum}
+                                  </button>
+                                  <span
+                                    className={cn(
+                                      "text-[11px] font-black font-mono text-right whitespace-nowrap",
+                                      withdrawalFilter === 'approved' ? "text-emerald-400" : "text-rose-400"
+                                    )}
+                                  >
+                                    ETB {netPaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return filteredWithdrawals.map(item => (
                    <div key={item.id} className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-5 backdrop-blur-md">
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-3">
@@ -2718,15 +2819,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         </div>
                       )}
                    </div>
-                 ))}
-                  {withdrawals.filter(w => {
-                    const s = (w.status || 'pending').toLowerCase();
-                    return withdrawalFilter === 'pending' ? (s === 'pending' || s === 'tax_submitted') : withdrawalFilter === 'approved' ? (s === 'approved' || s === 'successful') : s === withdrawalFilter;
-                  }).length === 0 && (
-                    <div className="py-20 text-center opacity-20 uppercase font-black text-[10px] tracking-widest">
-                      No {withdrawalFilter} withdrawals found
-                    </div>
-                  )}
+                    ));
+                  })()}
                 </div>
               </div>
             )}
@@ -3493,21 +3587,6 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
           </p>
         </div>
       </div>
-
-      {/* Success/Error Toast Notification */}
-      <AnimatePresence>
-        {successToast && (
-          <motion.div 
-            initial={{ opacity: 0, y: 50, x: "-50%" }}
-            animate={{ opacity: 1, y: 0, x: "-50%" }}
-            exit={{ opacity: 0, y: 20, x: "-50%" }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] bg-emerald-500 text-white font-black text-xs uppercase px-6 py-3.5 rounded-2xl shadow-2xl tracking-widest flex items-center gap-2 border border-emerald-400/30"
-          >
-            <Check size={16} className="stroke-[3]" />
-            {successToast}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Delete Confirmation Modal */}
       <AnimatePresence>

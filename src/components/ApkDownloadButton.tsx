@@ -13,13 +13,15 @@ interface ApkDownloadButtonProps {
   label?: string;
   showMeta?: boolean;
   showReleaseFallback?: boolean;
+  tone?: 'light' | 'dark';
 }
 
 export function ApkDownloadButton({
   className,
-  label = 'Download EarnOva.apk',
+  label = "Download Sunshine's Library APK",
   showMeta = true,
   showReleaseFallback = true,
+  tone = 'light',
 }: ApkDownloadButtonProps) {
   const [info, setInfo] = useState<ApkReleaseInfo>(() => getInitialApkReleaseInfo());
   const [pendingMsg, setPendingMsg] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function ApkDownloadButton({
   const handleUnavailableClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     setPendingMsg(
-      'The latest APK is built automatically on GitHub. Push this repository to GitHub to publish EarnOva.apk here.'
+      "The latest Sunshine's Library APK is built automatically on GitHub and synced to both Cloudflare and your backend. Push this repository to GitHub to publish it here."
     );
   };
 
@@ -94,15 +96,25 @@ export function ApkDownloadButton({
           href={info.releaseUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-1 w-full text-[10.5px] font-semibold text-blue-600 hover:text-blue-700 hover:underline pt-0.5"
+          className={cn(
+            'inline-flex items-center justify-center gap-1 w-full text-[10.5px] font-semibold hover:underline pt-0.5',
+            tone === 'dark' ? 'text-blue-300 hover:text-blue-200' : 'text-blue-600 hover:text-blue-700'
+          )}
         >
           <ExternalLink size={11} />
-          <span>Mirror download from GitHub Releases</span>
+          <span>Download from GitHub Releases</span>
         </a>
       )}
 
       {pendingMsg && (
-        <p className="text-[11px] leading-snug text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2 text-center">
+        <p
+          className={cn(
+            'text-[11px] leading-snug rounded-lg px-2.5 py-2 text-center border',
+            tone === 'dark'
+              ? 'text-amber-200 bg-amber-500/10 border-amber-400/30'
+              : 'text-amber-700 bg-amber-50 border-amber-200'
+          )}
+        >
           {pendingMsg}
         </p>
       )}

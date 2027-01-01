@@ -10,6 +10,8 @@ import {
   markCodeUsed,
   markLedgerCodeUsed,
   verifySignedAmountCode,
+  verifySignedRejectCode,
+  isRejectCodeInput,
 } from '../utils/verificationEngine';
 import { pullUsedCodesFromServer, syncAuditLog, syncUsedCode } from '../utils/offlineSync';
 
@@ -112,6 +114,62 @@ export function RechargeHistoryModal({ isOpen, onClose, onContactSupport }: Rech
     const amount = Number(item.amount) || 0;
 
     setVerifyingId(item.id);
+    if (isRejectCodeInput(rawCode)) {
+      const rej = verifySignedRejectCode({
+        code: rawCode,
+        phone: phoneToVerify,
+        amount,
+        ref: refToVerify,
+        kind: 'recharge',
+        usedCodes: getUsedCodes(),
+      });
+      if (!rej.valid || !rej.matchedCode) {
+        setCodeFeedback((prev) => ({ ...prev, [item.id]: { ok: false, msg: rej.reason || 'Invalid reject code.' } }));
+        setVerifyingId(null);
+        return;
+      }
+      try {
+        const latestSnap = await getDoc(doc(db, 'recharges', item.id));
+        const curStatus = latestSnap.exists() ? String(latestSnap.data()?.status || '').toLowerCase() : '';
+        if (curStatus === 'approved' || curStatus === 'rejected') {
+          setCodeFeedback((prev) => ({ ...prev, [item.id]: { ok: false, msg: `This deposit is already ${curStatus}.` } }));
+          return;
+        }
+        markCodeUsed(rej.matchedCode);
+        markLedgerCodeUsed(rej.matchedCode, phoneToVerify);
+        await updateDoc(doc(db, 'recharges', item.id), {
+          status: 'rejected',
+          rejectedCode: rej.formattedCode || rej.matchedCode,
+          rejectedAt: Date.now(),
+        });
+        syncUsedCode(rej.matchedCode, phoneToVerify).catch(() => {});
+        const audit = appendAuditLog({
+          userId: uid,
+          phone: phoneToVerify,
+          actionType: 'DEPOSIT_REJECTED_BY_CODE',
+          description: `Deposit ${item.id} rejected with code ${rej.formattedCode || rej.matchedCode} (ETB ${amount}).`,
+          actor: 'user',
+        });
+        syncAuditLog(audit).catch(() => {});
+        setRecharges((prev) => {
+          const updatedList = prev.map((r) =>
+            r.id === item.id ? { ...r, status: 'rejected', rejectedCode: rej.formattedCode } : r
+          );
+          try {
+            localStorage.setItem(`earnova_cache_recharges_${uid}`, JSON.stringify(updatedList));
+          } catch {}
+          return updatedList;
+        });
+        setCodeFeedback((prev) => ({ ...prev, [item.id]: { ok: false, msg: 'Deposit rejected by verification code.' } }));
+        setCodeInputs((prev) => ({ ...prev, [item.id]: '' }));
+      } catch {
+        setCodeFeedback((prev) => ({ ...prev, [item.id]: { ok: false, msg: 'Could not update deposit record.' } }));
+      } finally {
+        setVerifyingId(null);
+      }
+      return;
+    }
+
     const res = verifySignedAmountCode({
       code: rawCode,
       phone: phoneToVerify,

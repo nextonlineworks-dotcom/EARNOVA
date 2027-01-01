@@ -1,6 +1,6 @@
 {
-  "appId": "com.earnova.app",
-  "appName": "EarnOva",
+  "appId": "com.sunshineslibrary.app",
+  "appName": "Sunshine's Library",
   "webDir": "dist",
   "backgroundColor": "#0E1322",
   "server": {

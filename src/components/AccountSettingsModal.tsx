@@ -1,10 +1,11 @@
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Lock, Mail, Phone, ChevronRight, CheckCircle2, Shield, Eye, EyeOff, User, Image, Download, Shuffle } from 'lucide-react';
+import { X, Lock, Mail, Phone, ChevronRight, CheckCircle2, Shield, Eye, EyeOff, User, Image, Download, Shuffle, KeyRound } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import WebApp from '@twa-dev/sdk';
 import { cn } from '../lib/utils';
 import { AdminCouncil } from './AdminCouncil';
 import { auth, isUserAdmin, db, getUserDocId } from '../lib/firebase';
+import { sha256Pin } from '../utils/verificationEngine';
 
 const AVATAR_STYLES = [
   { id: 'adventurer', label: 'Characters' },
@@ -35,7 +36,7 @@ interface AccountSettingsModalProps {
   onAvatarUpdated?: (avatarUrl: string, avatarSeed: string) => void;
 }
 
-type SettingView = 'MENU' | 'PASSWORD' | 'EMAIL' | 'PHONE' | 'ADMIN' | 'NAME' | 'AVATAR' | 'APP';
+type SettingView = 'MENU' | 'PASSWORD' | 'PASSKEY' | 'EMAIL' | 'PHONE' | 'ADMIN' | 'NAME' | 'AVATAR' | 'APP';
 
 export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, onAvatarUpdated }: AccountSettingsModalProps) {
   const [view, setView] = useState<SettingView>(initialView || 'MENU');
@@ -56,6 +57,13 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
   const [avatarError, setAvatarError] = useState('');
   const [isSubmittingAvatar, setIsSubmittingAvatar] = useState(false);
 
+  const [hasPasskey, setHasPasskey] = useState(false);
+  const [passkeyInput, setPasskeyInput] = useState('');
+  const [confirmPasskeyInput, setConfirmPasskeyInput] = useState('');
+  const [showPasskeyInput, setShowPasskeyInput] = useState(false);
+  const [passkeyError, setPasskeyError] = useState('');
+  const [isSubmittingPasskey, setIsSubmittingPasskey] = useState(false);
+
   useEffect(() => {
     async function loadCurrentName() {
       try {
@@ -72,6 +80,9 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
           }
           if (data && data.avatarUrl && String(data.avatarUrl).startsWith('http')) {
             setSelectedAvatarUrl(data.avatarUrl);
+          }
+          if (data && (data.passkeyHash || data.passkey || data.hasPasskey)) {
+            setHasPasskey(true);
           }
         }
       } catch (err) {
@@ -130,6 +141,45 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
       setAvatarError(err.message || 'Error occurred while updating avatar.');
     } finally {
       setIsSubmittingAvatar(false);
+    }
+  };
+
+  const handleUpdatePasskey = async () => {
+    const clean = passkeyInput.trim();
+    if (clean.length < 4) {
+      setPasskeyError('Passkey must be at least 4 characters.');
+      return;
+    }
+    if (clean !== confirmPasskeyInput.trim()) {
+      setPasskeyError('Passkeys do not match.');
+      return;
+    }
+    setIsSubmittingPasskey(true);
+    setPasskeyError('');
+    try {
+      const { doc, updateDoc } = await import('firebase/firestore');
+      const uid = getUserDocId();
+      const hashed = sha256Pin(clean);
+      await updateDoc(doc(db, 'users', uid), {
+        passkeyHash: hashed,
+        hasPasskey: true,
+      });
+      try {
+        const localProfilesStr = localStorage.getItem('earnova_local_profiles');
+        const localProfiles = localProfilesStr ? JSON.parse(localProfilesStr) : {};
+        if (localProfiles[uid]) {
+          localProfiles[uid] = { ...localProfiles[uid], passkeyHash: hashed, hasPasskey: true };
+          localStorage.setItem('earnova_local_profiles', JSON.stringify(localProfiles));
+        }
+      } catch {}
+      setHasPasskey(true);
+      setPasskeyInput('');
+      setConfirmPasskeyInput('');
+      handleUpdate();
+    } catch (err: any) {
+      setPasskeyError(err.message || 'Error occurred while saving passkey.');
+    } finally {
+      setIsSubmittingPasskey(false);
     }
   };
 
@@ -198,6 +248,66 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
             </div>
             <button onClick={handleUpdate} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-200 active:scale-95 transition-all">
               Update Password
+            </button>
+          </div>
+        );
+      case 'PASSKEY':
+        return (
+          <div className="space-y-4 p-6">
+            <div className="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-100 text-[11px] font-semibold text-indigo-900 leading-relaxed">
+              {hasPasskey
+                ? 'Your account already has a security passkey set. Enter a new one below if you want to replace it.'
+                : 'Add a security passkey to protect your account and recover your login password anytime if you forget it.'}
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                {hasPasskey ? 'New Passkey' : 'Create Passkey'}
+              </label>
+              <div className="relative">
+                <input
+                  type={showPasskeyInput ? 'text' : 'password'}
+                  value={passkeyInput}
+                  onChange={(e) => {
+                    setPasskeyInput(e.target.value);
+                    setPasskeyError('');
+                  }}
+                  placeholder="Min 4 characters"
+                  className="w-full p-4 pr-12 bg-gray-50 rounded-2xl border border-gray-100 focus:border-blue-500 focus:bg-white transition-all text-xs outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPasskeyInput(!showPasskeyInput);
+                    WebApp.HapticFeedback.impactOccurred('light');
+                  }}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+                >
+                  {showPasskeyInput ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Confirm Passkey</label>
+              <input
+                type={showPasskeyInput ? 'text' : 'password'}
+                value={confirmPasskeyInput}
+                onChange={(e) => {
+                  setConfirmPasskeyInput(e.target.value);
+                  setPasskeyError('');
+                }}
+                placeholder="Re-enter passkey"
+                className="w-full p-4 bg-gray-50 rounded-2xl border border-gray-100 focus:border-blue-500 focus:bg-white transition-all text-xs outline-none"
+              />
+            </div>
+            {passkeyError && (
+              <p className="text-[10px] font-bold text-red-500 ml-1">{passkeyError}</p>
+            )}
+            <button
+              onClick={handleUpdatePasskey}
+              disabled={isSubmittingPasskey}
+              className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-200 active:scale-95 transition-all disabled:opacity-50"
+            >
+              {isSubmittingPasskey ? 'Saving...' : hasPasskey ? 'Update Passkey' : 'Save Passkey'}
             </button>
           </div>
         );
@@ -375,14 +485,14 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
                 <Download size={28} />
               </div>
               <div>
-                <h3 className="text-lg font-black text-gray-900 uppercase italic">EarnOva Native App</h3>
+                <h3 className="text-lg font-black text-gray-900 uppercase italic">Sunshine's Library App</h3>
                 <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">Install on your home screen</p>
               </div>
             </div>
 
             <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm space-y-3 text-xs leading-relaxed text-gray-600 font-medium">
               <p className="font-bold text-gray-800">
-                🚀 Benefits of EarnOva Native App / ጥቅሞች:
+                🚀 Benefits of Sunshine's Library App / ጥቅሞች:
               </p>
               <ul className="list-disc list-inside space-y-1.5 pl-1 text-[11px]">
                 <li><span className="font-bold text-gray-700">1-Tap Fast Launch / ቀጥታ መግቢያ:</span> Access your daily book rating tasks instantly from your mobile home screen.</li>
@@ -425,9 +535,10 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
                 { id: 'NAME', label: 'Change Name / ስም መቀየር', desc: 'Update display name / ስምዎን ያዘምኑ', icon: User, color: 'text-amber-500', bg: 'bg-amber-100/50' },
                 { id: 'AVATAR', label: 'Change Avatar / አቫታር መቀየር', desc: 'Choose a premium profile picture / የመገለጫ ምስል ይምረጡ', icon: Image, color: 'text-indigo-600', bg: 'bg-indigo-50' },
                 { id: 'PASSWORD', label: 'Password Settings', desc: 'Secure your login', icon: Lock, color: 'text-blue-500', bg: 'bg-blue-50' },
+                { id: 'PASSKEY', label: 'Security Passkey', desc: hasPasskey ? 'Passkey active · Tap to update' : 'Set passkey for password recovery', icon: KeyRound, color: 'text-emerald-600', bg: 'bg-emerald-50' },
                 { id: 'EMAIL', label: 'Email Address', desc: 'Manage your primary email', icon: Mail, color: 'text-indigo-500', bg: 'bg-indigo-50' },
                 { id: 'PHONE', label: 'Phone Number', desc: 'Registered mobile number', icon: Phone, color: 'text-emerald-500', bg: 'bg-emerald-50' },
-                { id: 'APP', label: 'EarnOva Native App / መተግበሪያ', desc: 'Install and download the application / መተግበሪያውን ያውርዱ', icon: Download, color: 'text-blue-600', bg: 'bg-blue-50' },
+                { id: 'APP', label: "Sunshine's Library App / መተግበሪያ", desc: 'Install and download the application / መተግበሪያውን ያውርዱ', icon: Download, color: 'text-blue-600', bg: 'bg-blue-50' },
                 { 
                   id: 'ADMIN', 
                   label: 'Admin Council', 
@@ -494,7 +605,7 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
                   </button>
                 )}
                 <h2 className="text-2xl font-black italic text-gray-900 tracking-tighter uppercase leading-none">
-                  {isSuccess ? 'Success' : view === 'MENU' ? 'Account' : view === 'NAME' ? 'Change Name' : view === 'APP' ? 'EarnOva App' : view}
+                  {isSuccess ? 'Success' : view === 'MENU' ? 'Account' : view === 'NAME' ? 'Change Name' : view === 'PASSKEY' ? 'Security Passkey' : view === 'APP' ? "Sunshine's Library App" : view}
                 </h2>
               </div>
               <button onClick={onClose} className="p-2 bg-gray-100 rounded-full text-gray-500 active:scale-90 transition-transform">

@@ -74,8 +74,8 @@ export function InviteModal({ onClose, t, userPhone, currentLang = 'EN' }: Invit
   const handleShare = () => {
     if (navigator.share) {
       navigator.share({
-        title: 'Join EarnOva',
-        text: 'Join EarnOva and start earning today!',
+        title: "Join Sunshine's Library",
+        text: "Join Sunshine's Library and start earning today!",
         url: inviteLink,
       }).catch(console.error);
     } else {
@@ -171,69 +171,26 @@ export function InviteModal({ onClose, t, userPhone, currentLang = 'EN' }: Invit
             <h4 className="text-[10px] font-blue-900 font-black uppercase tracking-[0.15em] text-gray-500 leading-none">Core Commission Program</h4>
             
             <div className="space-y-3.5">
-              {/* Type 1: Direct First Recharge Bonus */}
+              {/* Direct Referral Bonus */}
               <div className="bg-amber-500/5 hover:bg-amber-500/10 border border-amber-500/15 rounded-2xl p-4 transition-all">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="p-1.5 bg-amber-500/20 text-amber-600 rounded-lg">
                     <Wallet size={16} />
                   </div>
                   <div>
-                    <h5 className="text-[11px] font-black uppercase text-gray-900 tracking-tight">Direct Recharge Rewards</h5>
-                    <p className="text-[8px] font-black text-amber-600 uppercase tracking-widest">First Deposit Bonus (12% - 4% - 2%)</p>
+                    <h5 className="text-[11px] font-black uppercase text-gray-900 tracking-tight">Direct Referral Bonus</h5>
+                    <p className="text-[8px] font-black text-amber-600 uppercase tracking-widest">12% Direct Upgrade Bonus</p>
                   </div>
                 </div>
                 <p className="text-[10px] text-gray-500 leading-relaxed font-bold">
-                  Earn high-tier payouts when team subordinates register and upgrade their JOB deposit package for the first time:
+                  Earn a <span className="text-amber-600 font-black">12% direct referral bonus</span> when a friend you directly invited joins or upgrades a job level:
                 </p>
-                <div className="grid grid-cols-3 gap-2 mt-3 text-center">
-                  <div className="bg-white/60 p-2 rounded-xl border border-amber-500/10">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Level 1 (Direct)</p>
-                    <p className="text-sm font-black text-amber-600">12%</p>
-                  </div>
-                  <div className="bg-white/60 p-2 rounded-xl border border-amber-500/10">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Level 2</p>
-                    <p className="text-sm font-black text-gray-500">4%</p>
-                  </div>
-                  <div className="bg-white/60 p-2 rounded-xl border border-amber-500/10">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Level 3</p>
-                    <p className="text-sm font-black text-gray-500">2%</p>
-                  </div>
+                <div className="mt-3 bg-white/70 p-3 rounded-xl border border-amber-500/15 text-center">
+                  <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Direct Invitation Bonus</p>
+                  <p className="text-xl font-black text-amber-600">12%</p>
                 </div>
-                <p className="text-[8.5px] text-gray-400 italic mt-2">
-                  Example: If your Level 1 friend unlocks JOB3 (30,000 ETB), you instantly receive <span className="text-amber-600 font-bold">3,600 ETB</span> cash reward!
-                </p>
-              </div>
-
-              {/* Type 2: Passive Daily Task Commission */}
-              <div className="bg-blue-600/5 hover:bg-blue-600/10 border border-blue-600/15 rounded-2xl p-4 transition-all">
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="p-1.5 bg-blue-600/20 text-blue-600 rounded-lg">
-                    <TrendingUp size={16} />
-                  </div>
-                  <div>
-                    <h5 className="text-[11px] font-black uppercase text-gray-900 tracking-tight">Daily Task Dividends</h5>
-                    <p className="text-[8px] font-black text-blue-600 uppercase tracking-widest">Passive Team Stream (5% - 3% - 1%)</p>
-                  </div>
-                </div>
-                <p className="text-[10px] text-gray-500 leading-relaxed font-bold">
-                  Receive a daily percentage of the total task execution profits earned by your entire subordinate team network:
-                </p>
-                <div className="grid grid-cols-3 gap-2 mt-3 text-center">
-                  <div className="bg-white/60 p-2 rounded-xl border border-blue-600/10">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">L1 (Direct)</p>
-                    <p className="text-sm font-black text-blue-600">5%</p>
-                  </div>
-                  <div className="bg-white/60 p-2 rounded-xl border border-blue-600/10">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">L2 Subordinate</p>
-                    <p className="text-sm font-black text-gray-500">3%</p>
-                  </div>
-                  <div className="bg-white/60 p-2 rounded-xl border border-blue-600/10">
-                    <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">L3 Subordinate</p>
-                    <p className="text-sm font-black text-gray-500">1%</p>
-                  </div>
-                </div>
-                <p className="text-[8.5px] text-gray-400 italic mt-2">
-                  Example: If 10 L1 partners earn 1,035 ETB daily on JOB3 tasks, you get a passive <span className="text-blue-650 font-bold">517.5 ETB</span> every day automatically!
+                <p className="text-[9px] text-gray-500 italic mt-2">
+                  Example: If your invited friend joins JOB3 (6,500 ETB), you receive <span className="text-amber-600 font-bold">780 ETB</span>!
                 </p>
               </div>
             </div>
@@ -277,7 +234,7 @@ export function InviteModal({ onClose, t, userPhone, currentLang = 'EN' }: Invit
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-lg font-black italic text-gray-900 leading-none uppercase tracking-tight">SCAN & JOIN EarnOva</h3>
+                <h3 className="text-lg font-black italic text-gray-900 leading-none uppercase tracking-tight">SCAN & JOIN Sunshine's Library</h3>
                 <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Direct level 1 affiliate connection code</p>
               </div>
 

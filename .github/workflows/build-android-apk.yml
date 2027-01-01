@@ -1,4 +1,4 @@
-name: Build & Release Android APK
+name: Build & Release Sunshine's Library APK
 
 on:
   push:
@@ -54,7 +54,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Apply open-books icon, dark navy splash screen & version
+      - name: Apply Sunshine's Library name, open-books icon, splash & version
         env:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
@@ -67,6 +67,18 @@ jobs:
           ICON_SRC="public/pwa-512x512.png"
           MASK_SRC="public/pwa-maskable-512x512.png"
 
+          # Ensure Android XML escapes apostrophe in "Sunshine's Library" so AAPT2 compiles cleanly
+          mkdir -p "$RES_DIR/values"
+          cat > "$RES_DIR/values/strings.xml" <<'EOF'
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">Sunshine\'s Library</string>
+              <string name="title_activity_main">Sunshine\'s Library</string>
+              <string name="package_name">com.sunshineslibrary.app</string>
+              <string name="custom_url_scheme">com.sunshineslibrary.app</string>
+          </resources>
+          EOF
+
           if [ -f "$ICON_SRC" ]; then
             for spec in "mipmap-mdpi:48:108" "mipmap-hdpi:72:162" "mipmap-xhdpi:96:216" "mipmap-xxhdpi:144:324" "mipmap-xxxhdpi:192:432"; do
               IFS=":" read -r dir icon_sz fg_sz <<< "$spec"
@@ -78,7 +90,6 @@ jobs:
               convert "${MASK_SRC:-$ICON_SRC}" -resize "${fg_sz}x${fg_sz}^" -gravity center -extent "${fg_sz}x${fg_sz}" "$RES_DIR/$dir/ic_launcher_foreground.png"
             done
 
-            mkdir -p "$RES_DIR/values"
             cat > "$RES_DIR/values/ic_launcher_background.xml" <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -107,7 +118,7 @@ jobs:
             sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${RUN_NUMBER}\"/g" android/app/build.gradle
           fi
 
-          # Ensure INTERNET permission and HTTPS-only cleartext policy
+          # Ensure INTERNET permission
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
@@ -131,53 +142,56 @@ jobs:
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASS"
             rm -f app/release-keystore.jks
-            cp app/build/outputs/apk/release/app-release.apk ../release/EarnOva.apk
+            cp app/build/outputs/apk/release/app-release.apk ../release/Sunshines-Library.apk
           else
             ./gradlew assembleDebug --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk ../release/EarnOva.apk
+            cp app/build/outputs/apk/debug/app-debug.apk ../release/Sunshines-Library.apk
           fi
-          ls -lh ../release/EarnOva.apk
+          ls -lh ../release/Sunshines-Library.apk
 
-      - name: Upload EarnOva.apk artifact
+      - name: Upload Sunshine's Library APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EarnOva-APK
-          path: release/EarnOva.apk
+          name: Sunshines-Library-APK
+          path: release/Sunshines-Library.apk
           retention-days: 30
 
-      - name: Publish EarnOva.apk to GitHub Releases
+      - name: Publish Sunshines-Library.apk to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: EarnOva Android App v1.0.${{ github.run_number }}
+          name: Sunshine's Library v1.0.${{ github.run_number }}
           body: |
-            Automated Android APK build (`EarnOva.apk`) from commit `${{ github.sha }}`.
+            Automated Android APK build for **Sunshine's Library** (`Sunshines-Library.apk`) from commit `${{ github.sha }}`.
             - Open-books launcher icon and dark navy splash screen
-            - Direct download: https://github.com/${{ github.repository }}/releases/download/latest/EarnOva.apk
-          files: release/EarnOva.apk
+            - Direct download: https://github.com/${{ github.repository }}/releases/download/latest/Sunshines-Library.apk
+            - Also synced into `public/downloads/Sunshines-Library.apk` for Cloudflare and other static website hosts.
+          files: release/Sunshines-Library.apk
           draft: false
           prerelease: false
 
-      - name: Sync released APK & metadata into website public/downloads
+      - name: Sync released APK & metadata into website public/downloads (for Cloudflare & Neon hosts)
         env:
           REPO: ${{ github.repository }}
           RUN_NUMBER: ${{ github.run_number }}
           BRANCH: ${{ github.ref_name }}
         run: |
           mkdir -p public/downloads
-          SIZE_BYTES=$(stat -c%s release/EarnOva.apk)
+          rm -f public/downloads/EarnOva.apk
+          SIZE_BYTES=$(stat -c%s release/Sunshines-Library.apk)
           MAX_BYTES=$((24 * 1024 * 1024))
-          RELEASE_URL="https://github.com/${REPO}/releases/download/latest/EarnOva.apk"
+          RELEASE_URL="https://github.com/${REPO}/releases/download/latest/Sunshines-Library.apk"
           FILE_URL=""
           if [ "$SIZE_BYTES" -le "$MAX_BYTES" ]; then
-            cp release/EarnOva.apk public/downloads/EarnOva.apk
-            FILE_URL="/downloads/EarnOva.apk"
+            cp release/Sunshines-Library.apk public/downloads/Sunshines-Library.apk
+            FILE_URL="/downloads/Sunshines-Library.apk"
           fi
           BUILT_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           cat > public/downloads/apk-info.json <<EOF
           {
             "available": true,
-            "fileName": "EarnOva.apk",
+            "appName": "Sunshine's Library",
+            "fileName": "Sunshines-Library.apk",
             "version": "1.0.${RUN_NUMBER}",
             "versionCode": ${RUN_NUMBER},
             "sizeBytes": ${SIZE_BYTES},
@@ -191,7 +205,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/downloads/
           if ! git diff --cached --quiet; then
-            git commit -m "chore(apk): publish EarnOva.apk v1.0.${RUN_NUMBER} for website download"
+            git commit -m "chore(apk): publish Sunshines-Library.apk v1.0.${RUN_NUMBER} for website & Cloudflare downloads"
             git pull --rebase origin "$BRANCH"
             git push origin "HEAD:${BRANCH}"
           fi

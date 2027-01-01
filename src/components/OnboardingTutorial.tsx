@@ -61,7 +61,7 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
   // Multi-language text maps with blue / white styled icons
   const stepsData = [
     {
-      title: isAmharic ? "እንኳን ወደ EarnOva በደህና መጡ!" : "Welcome to EarnOva!",
+      title: isAmharic ? "እንኳን ወደ Sunshine's Library በደህና መጡ!" : "Welcome to Sunshine's Library!",
       subtitle: isAmharic ? "በኢትዮጵያ ቀዳሚው የመጽሐፍ ግምገማ መድረክ" : "Ethiopia's #1 Book Rating & Review Community",
       icon: <Award size={48} className="text-blue-600 animate-pulse fill-blue-500/10" />
     },
@@ -97,18 +97,18 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
       targetPage: 'FUND',
       highlightId: 'nav-FUND',
       desc: isAmharic 
-        ? "የበለጸገውን የEarnOva ፈንድ በመጠቀም ያጠራቀሙትን ገንዘብ አስተማማኝ በሆኑ ዕለታዊ ወለዶች ማሳደግ ይቻላል።" 
+        ? "የበለጸገውን የSunshine's Library ፈንድ በመጠቀም ያጠራቀሙትን ገንዘብ አስተማማኝ በሆኑ ዕለታዊ ወለዶች ማሳደግ ይቻላል።" 
         : "Put your accumulated book rating earnings to work in steady daily-yield wealth fund packages."
     },
     {
-      title: isAmharic ? "የቀጥታ ግብዣ እና 10% ስጦታ (ክፍል 5)" : "Direct Invites & 10% Job Gift (Step 5)",
-      subtitle: isAmharic ? "+150 ETB ግብዣ + 10% የስራ ደረጃ ስጦታ" : "+150 ETB Invite + 10% Job-Join Gift",
+      title: isAmharic ? "የቀጥታ ግብዣ 12% ጉርሻ (ክፍል 5)" : "12% Invitation Bonus (Step 5)",
+      subtitle: isAmharic ? "ከተጋበዘ ጓደኛዎ 12% የአንድ ጊዜ ኮድ" : "One-time 12% code from invited friends",
       icon: <Users size={36} className="text-blue-600" />,
       targetPage: 'INCOME',
       highlightId: 'nav-INCOME',
       desc: isAmharic 
-        ? "ለእያንዳንዱ ቀጥታ የጋበዙት ጓደኛ +150 ETB እና የስራ ደረጃ (Job 1+) ሲቀላቀል 10% የስጦታ ኮድ ያገኛሉ። ሁሉም የግብዣ ጉርሻዎች Job 1+ ሲሆኑ ይከፈታሉ።" 
-        : "Earn +150 ETB for each direct invited friend plus a 10% gift code whenever they join any Job level. All invite bonuses stay locked until you reach Job 1+."
+        ? "የጋበዙት ጓደኛ የስራ ደረጃ (Job 1+) ሲቀላቀል የአንድ ጊዜ ኮድ ይፈጥራል (ከቀሪ ሂሳቡ አይቀነስም) እና ይልክልዎታል። ኮዱን በGift Box ውስጥ በመጠቀም የ12% ጉርሻ ያገኛሉ።" 
+        : "When an invited friend joins a Job level (Job 1+), they generate a one-time code (never deducted from their balance) and send it to you. Redeem it in the Gift Box for your 12% bonus."
     },
     {
       title: isAmharic ? "የግል ደህንነቱ የተጠበቀ ካዝና (ክፍል 6)" : "Secure Operations Center (Step 6)",
@@ -121,7 +121,7 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
         : "Your Profile hub gives access to your Invitation page, Gift Box, financial records, and bank withdrawals."
     },
     {
-      title: isAmharic ? "የEarnOva ስራን ለመጀመር ዝግጁ ነዎት!" : "Congratulations! You're Ready!",
+      title: isAmharic ? "የSunshine's Library ስራን ለመጀመር ዝግጁ ነዎት!" : "Congratulations! You're Ready!",
       subtitle: isAmharic ? "ቀዳሚውን የመጽሐፍ ግምገማ ስራ ይጀምሩ" : "Start Rating Books & Earning Today",
       icon: <Sparkles size={48} className="text-blue-500 animate-bounce" />
     }
@@ -209,8 +209,8 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
                 <div className="bg-blue-50/20 border border-blue-100/45 rounded-2xl p-4.5 space-y-3">
                   <p className="text-xs font-medium text-gray-600 leading-relaxed">
                     {isAmharic 
-                      ? "ወደ EarnOva በደህና መጡ! ይህ መድረክ መጽሐፍትን በመገምገም እና የኮከብ ደረጃ በመስጠት በየቀኑ ትክክለኛ የኢትዮጵያ ብር (ETB) እንዲያገኙ ያስችልዎታል።"
-                      : "EarnOva connects readers with real books from around the world. Rate book covers, share short tags, and receive daily ETB rewards directly in your wallet."}
+                      ? "ወደ Sunshine's Library በደህና መጡ! ይህ መድረክ መጽሐፍትን በመገምገም እና የኮከብ ደረጃ በመስጠት በየቀኑ ትክክለኛ የኢትዮጵያ ብር (ETB) እንዲያገኙ ያስችልዎታል።"
+                      : "Sunshine's Library connects readers with real books from around the world. Rate book covers, share short tags, and receive daily ETB rewards directly in your wallet."}
                   </p>
                   
                   <div className="grid grid-cols-2 gap-3 pt-3 border-t border-blue-100/40">
@@ -219,8 +219,8 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
                       <p className="text-sm font-black text-blue-600 mt-1">ETB 200.00</p>
                     </div>
                     <div className="bg-white border border-blue-100/50 p-3 rounded-xl text-center shadow-sm">
-                      <p className="text-[8px] font-black text-blue-900/40 uppercase tracking-widest leading-none">Invite + Job Gift</p>
-                      <p className="text-sm font-black text-emerald-600 mt-1">150 ETB + 10%</p>
+                      <p className="text-[8px] font-black text-blue-900/40 uppercase tracking-widest leading-none">Invite Bonus</p>
+                      <p className="text-sm font-black text-emerald-600 mt-1">12% Bonus</p>
                     </div>
                   </div>
                 </div>
@@ -400,7 +400,7 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-sm font-black text-blue-950 uppercase tracking-tight">EarnOva Qualified Executive</h4>
+                    <h4 className="text-sm font-black text-blue-950 uppercase tracking-tight">Sunshine's Library Qualified Executive</h4>
                     <p className="text-[9px] font-mono font-bold text-blue-900/40 uppercase tracking-widest">Tutorial Completed successfully</p>
                   </div>
 
@@ -414,8 +414,8 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
 
                   <p className="text-[10px] font-medium text-gray-500 leading-relaxed">
                     {isAmharic
-                      ? "አሁን ሁሉንም የEarnOva ሚስጥራት በሚገባ ተረድተዋል! ዕለታዊ የመጽሐፍ ግምገማ ስራዎችን በመጀመር ዛሬውኑ ገቢ መሰብሰብ ይጀምሩ።"
-                      : "You are all set! Browse the Book Rating catalog, submit daily ratings, and invite friends for +150 ETB plus 10% job-join gift codes (unlocked at Job 1+)."}
+                      ? "አሁን ሁሉንም የSunshine's Library ሚስጥራት በሚገባ ተረድተዋል! ዕለታዊ የመጽሐፍ ግምገማ ስራዎችን በመጀመር ዛሬውኑ ገቢ መሰብሰብ ይጀምሩ።"
+                      : "You are all set! Browse the Book Rating catalog, submit daily ratings, and redeem friends' one-time codes for your 12% invitation bonus."}
                   </p>
                 </div>
               </div>
