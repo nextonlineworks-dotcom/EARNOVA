@@ -22,11 +22,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -35,7 +36,22 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "Android SDK not found at $SDK_ROOT"
+            exit 1
+          fi
+          SDKMGR="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
+          fi
+          echo "Using Android SDK at: $SDK_ROOT"
+          ls -la "$SDK_ROOT/platforms" || true
+          ls -la "$SDK_ROOT/build-tools" || true
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -48,7 +64,7 @@ jobs:
 
       - name: Install Capacitor & sync Android project
         run: |
-          npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           if [ ! -d android ]; then
             npx cap add android
           fi
@@ -133,6 +149,7 @@ jobs:
         run: |
           mkdir -p release
           cd android
+          echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > local.properties
           chmod +x gradlew
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 --decode > app/release-keystore.jks
@@ -158,8 +175,11 @@ jobs:
 
       - name: Publish Sunshines-Library.apk to GitHub Releases
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: latest
+          target_commitish: ${{ github.sha }}
           name: Sunshine's Library v1.0.${{ github.run_number }}
           body: |
             Automated Android APK build for **Sunshine's Library** (`Sunshines-Library.apk`) from commit `${{ github.sha }}`.
@@ -169,6 +189,8 @@ jobs:
           files: release/Sunshines-Library.apk
           draft: false
           prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
 
       - name: Sync released APK & metadata into website public/downloads (for Cloudflare & Neon hosts)
         env:
@@ -206,6 +228,6 @@ jobs:
           git add public/downloads/
           if ! git diff --cached --quiet; then
             git commit -m "chore(apk): publish Sunshines-Library.apk v1.0.${RUN_NUMBER} for website & Cloudflare downloads"
-            git pull --rebase origin "$BRANCH"
+            git pull --rebase --autostash origin "$BRANCH"
             git push origin "HEAD:${BRANCH}"
           fi
