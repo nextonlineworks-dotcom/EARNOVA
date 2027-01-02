@@ -3012,7 +3012,7 @@ function ActiveInvestmentCountdown({ startDate, term }: { startDate: string; ter
 }
 
 function FundPage({ balance, investments = [], onInvest, handleAction, t }: { balance: { personal: number, income: number, workDeposit: number, recommended?: number, teamTasks?: number }, investments: any[], onInvest: (n: string, m: number, w: 'PERSONAL' | 'INCOME') => void, handleAction: (a: string) => void, t: any }) {
-  const [showClosedModal, setShowClosedModal] = useState(false);
+  const [activeSection, setActiveSection] = useState<'FUND' | 'ACTIVE' | 'RECORDS'>('FUND');
   const [showConfirmModal, setShowConfirmModal] = useState<any | null>(null);
   const [investAmount, setInvestAmount] = useState<string>('');
   const [selectedWallet, setSelectedWallet] = useState<'PERSONAL' | 'INCOME'>('PERSONAL');
@@ -3025,18 +3025,20 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
   const cycleIncome = showConfirmModal ? dailyIncome * showConfirmModal.term : 0;
   const totalPayout = selectedAmt + cycleIncome;
 
-  const totalActiveFundBalance = investments
-    .filter(inv => inv.status !== 'closed')
-    .reduce((acc, inv) => acc + (Number(inv.amount) || 0), 0);
-
-  const userClosedRecords = investments.filter(inv => inv.status === 'closed');
-  const allClosedRecords = userClosedRecords;
+  const activeInvestments = investments.filter(inv => inv.status !== 'closed');
+  const totalActiveFundBalance = activeInvestments.reduce((acc, inv) => acc + (Number(inv.amount) || 0), 0);
+  const allClosedRecords = investments.filter(inv => inv.status === 'closed');
 
   const handleOpenInvest = (inv: any) => {
     WebApp.HapticFeedback.impactOccurred('medium');
     setShowConfirmModal(inv);
     setInvestAmount(inv.minDeposit.toString());
     setSelectedWallet('PERSONAL');
+  };
+
+  const handleSelectSection = (tab: 'FUND' | 'ACTIVE' | 'RECORDS') => {
+    WebApp.HapticFeedback.impactOccurred('light');
+    setActiveSection(tab);
   };
 
   const handleConfirmInvestment = (e: any) => {
@@ -3056,223 +3058,247 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
 
     onInvest(showConfirmModal.name, amount, selectedWallet);
     setShowConfirmModal(null);
+    setActiveSection('ACTIVE');
   };
 
   return (
     <div className="px-4 space-y-4 pt-4 pb-8 select-none">
-      <div className="flex items-center justify-between mt-2">
-        <h1 className="text-2xl font-black italic text-blue-600 tracking-tighter uppercase">{t('fund_title')}</h1>
-        <button 
-          onClick={() => {
-            WebApp.HapticFeedback.impactOccurred('medium');
-            setShowClosedModal(true);
-          }} 
-          className="p-3 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-xl active:scale-95 transition-all shadow-sm flex items-center gap-1.5"
-          title="Investment Record History"
+      {/* Top Title */}
+      <div className="pt-1">
+        <h1 className="text-2xl font-black italic text-blue-600 tracking-tight whitespace-nowrap">
+          {t('fund_title')}
+        </h1>
+      </div>
+
+      {/* Total Balance in Fund Wallet */}
+      <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden">
+        <div className="relative z-10 space-y-1.5">
+          <p className="text-blue-100 text-xs font-semibold tracking-wide">
+            {t('fund_total_balance')}
+          </p>
+          <p className="text-3xl font-black tracking-tight tabular-nums leading-tight">
+            ETB {totalActiveFundBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </p>
+          <div className="flex items-center gap-2 text-xs text-blue-100/90 font-medium pt-0.5">
+            <span>{activeInvestments.length} {t('fund_tab_active')}</span>
+            <span aria-hidden="true">·</span>
+            <span>{allClosedRecords.length} {t('fund_tab_records')}</span>
+          </div>
+        </div>
+        <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full translate-x-1/2 -translate-y-1/2 blur-2xl pointer-events-none" />
+      </div>
+
+      {/* Horizontal Section Bar: Fund | Active Fund | Financial Records */}
+      <div
+        role="tablist"
+        aria-label={t('fund_title')}
+        className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'FUND'}
+          onClick={() => handleSelectSection('FUND')}
+          className={cn(
+            "flex-1 min-h-[44px] px-2 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+            activeSection === 'FUND'
+              ? "bg-white text-blue-700 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          )}
         >
-          <BookOpen size={18} className="animate-pulse" />
-          <span className="text-[10px] font-black uppercase tracking-wider">{t('financial_record')}</span>
+          {t('nav_fund')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'ACTIVE'}
+          onClick={() => handleSelectSection('ACTIVE')}
+          className={cn(
+            "flex-1 min-h-[44px] px-2 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+            activeSection === 'ACTIVE'
+              ? "bg-white text-blue-700 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          )}
+        >
+          <span>{t('fund_tab_active')}</span>
+          {activeInvestments.length > 0 && (
+            <span className="ml-1 tabular-nums opacity-75">({activeInvestments.length})</span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'RECORDS'}
+          onClick={() => handleSelectSection('RECORDS')}
+          className={cn(
+            "flex-[1.2] min-h-[44px] px-2 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+            activeSection === 'RECORDS'
+              ? "bg-white text-blue-700 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          )}
+        >
+          {t('fund_tab_records')}
         </button>
       </div>
 
-      <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl p-6 text-white shadow-2xl relative overflow-hidden">
-        <div className="relative z-10 space-y-1">
-          <p className="text-blue-100 text-[10px] font-black uppercase tracking-widest">{t('balance_total')} (ETB)</p>
-          <div className="flex items-baseline gap-1">
-            <span className="text-3xl font-black tracking-tight italic">
-              ETB {totalActiveFundBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-          <p className="text-[9px] text-blue-200/80 font-bold uppercase tracking-wider">
-            Active Investment Capital
-          </p>
-        </div>
-        <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full translate-x-1/2 -translate-y-1/2 blur-2xl" />
-      </div>
-
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">{t('fund_active_investments')}</h2>
-          <span className="flex items-center gap-1 text-[9px] bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full font-black uppercase">
-            <div className="w-1 h-1 bg-blue-600 rounded-full animate-pulse" />
-            {t('real_time')}
-          </span>
-        </div>
-
-        {/* Dynamic Display of User's Real Active Investments */}
-        {investments.filter(inv => inv.status !== 'closed').length === 0 ? (
-          <div className="bg-white/50 border border-dashed border-gray-200 rounded-2xl p-8 text-center">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('fund_no_investments')}</p>
-          </div>
-        ) : (
+      {/* Tab Content */}
+      <div className="space-y-3 pt-1">
+        {activeSection === 'FUND' && (
           <div className="space-y-3">
-            {investments.filter(inv => inv.status !== 'closed').map((inv) => {
-              const expectedIncome = inv.amount * (inv.dailyProfit / 100) * inv.term;
-              return (
-                <div key={inv.id} className="bg-white border-2 border-slate-100 rounded-2xl p-4 shadow-sm space-y-3 relative overflow-hidden">
-                  <div className="flex justify-between items-start">
+            {INVESTMENTS.map((inv) => (
+              <div key={`fund-inv-${inv.id}`} className={cn("rounded-2xl p-5 text-white shadow-lg relative overflow-hidden", inv.color)}>
+                <div className="relative z-10 flex justify-between items-start gap-4">
+                  <div className="space-y-2.5">
                     <div>
-                      <span className="text-[8px] font-black text-blue-600 uppercase tracking-widest bg-blue-50 px-2 py-0.5 rounded-full">
-                        ACTIVE ID: {inv.id}
-                      </span>
-                      <h4 className="text-lg font-black text-slate-800 tracking-tight mt-1">{inv.name}</h4>
+                      <h3 className="text-xl font-black italic tracking-tight leading-tight">
+                        {t('nav_fund')} {inv.id}
+                      </h3>
+                      <p className="text-xs text-blue-100/90 font-medium mt-0.5 tabular-nums">
+                        {inv.term} {t('investment_term')} · {t('investment_min')} ETB {inv.minDeposit.toLocaleString()}
+                      </p>
                     </div>
-                    <span className="text-[10px] font-black text-emerald-500 bg-emerald-50 px-2 py-1 rounded-lg">
-                      +{inv.dailyProfit}% DAILY
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenInvest(inv)}
+                      className="min-h-[44px] bg-white text-slate-900 px-6 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap active:scale-95 transition-all shadow-sm hover:bg-slate-50"
+                    >
+                      {t('btn_invest')}
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 border-t border-slate-50 pt-3 pb-1">
-                    <div>
-                      <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Invested</p>
-                      <p className="text-xs font-black text-slate-800">ETB {Number(inv.amount).toLocaleString()}</p>
-                    </div>
-                    <div>
-                      <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Term</p>
-                      <p className="text-xs font-black text-slate-800">{inv.term} Days</p>
-                    </div>
-                    <div>
-                      <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Est. Return</p>
-                      <p className="text-xs font-black text-emerald-600">+ETB {expectedIncome.toLocaleString()}</p>
-                    </div>
-                  </div>
-
-                  <ActiveInvestmentCountdown startDate={inv.startDate} term={inv.term} />
-
-                  <div className="absolute top-0 right-0 w-12 h-12 bg-blue-50/50 rounded-bl-3xl flex items-center justify-center">
-                    <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" />
+                  <div className="text-right shrink-0">
+                    <p className="text-2xl font-black italic text-emerald-400 tabular-nums leading-tight">+{inv.dailyProfit}%</p>
+                    <p className="text-[11px] font-medium text-blue-100/90 mt-0.5">{t('investment_profit')}</p>
                   </div>
                 </div>
-              );
-            })}
+
+                <div className="absolute top-1/2 right-0 w-24 h-32 bg-white/5 rounded-2xl -translate-y-1/2 translate-x-1/2 border border-white/10 pointer-events-none" />
+              </div>
+            ))}
           </div>
         )}
 
-        {/* Wealth Fund Title Selector */}
-        <div className="pt-2">
-          <h2 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">{t('fund_title')} products</h2>
-        </div>
-
-        {/* Available Investments */}
-        <div className="space-y-3">
-          {INVESTMENTS.map((inv) => (
-            <div key={`fund-inv-${inv.id}`} className={cn("rounded-2xl p-4 text-white shadow-xl relative overflow-hidden", inv.color)}>
-              <div className="relative z-10 flex justify-between items-start">
-                <div className="space-y-2">
-                  <h3 className="text-xl font-black italic uppercase tracking-tighter leading-tight">
-                    {t('nav_fund')} {inv.id}
-                  </h3>
-                  <div className="bg-white/20 backdrop-blur-md px-2 py-0.5 rounded-full text-[9px] font-black uppercase w-fit leading-none">
-                    {inv.term} {t('investment_term')}
-                  </div>
-                  <div className="space-y-0.5">
-                    <p className="text-[9px] font-black uppercase text-blue-100 tracking-widest">{t('investment_min')}</p>
-                    <p className="text-lg font-black italic leading-none">ETB {inv.minDeposit}</p>
-                  </div>
-                  <button 
-                    onClick={() => handleOpenInvest(inv)} 
-                    className="bg-white text-gray-900 px-6 py-2.5 rounded-xl font-black text-xs uppercase active:scale-95 transition-all shadow-md hover:bg-slate-50"
-                  >
-                    {t('btn_invest')}
-                  </button>
-                </div>
-                
-                <div className="text-right space-y-0.5">
-                  <p className="text-2xl font-black italic text-emerald-400">+{inv.dailyProfit}%</p>
-                  <p className="text-[9px] font-black uppercase tracking-widest text-blue-100 leading-none">{t('investment_profit')}</p>
-                </div>
-              </div>
-              
-              <div className="absolute top-1/2 right-0 w-24 h-32 bg-white/5 rounded-2xl -translate-y-1/2 translate-x-1/2 border border-white/10" />
+        {activeSection === 'ACTIVE' && (
+          activeInvestments.length === 0 ? (
+            <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-500">{t('fund_no_investments')}</p>
+              <button
+                type="button"
+                onClick={() => handleSelectSection('FUND')}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold whitespace-nowrap hover:bg-blue-700 active:scale-95 transition-all"
+              >
+                {t('btn_invest')}
+              </button>
             </div>
-          ))}
-        </div>
-      </div>
-      <div className="pb-8" />
+          ) : (
+            <div className="space-y-3">
+              {activeInvestments.map((inv) => {
+                const expectedIncome = inv.amount * (inv.dailyProfit / 100) * inv.term;
+                return (
+                  <div key={inv.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+                    <div className="flex justify-between items-start gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs text-slate-500 font-medium tabular-nums">
+                          ID {inv.id} · Active
+                        </p>
+                        <h4 className="text-base font-bold text-slate-900 tracking-tight mt-0.5 truncate">{inv.name}</h4>
+                      </div>
+                      <span className="text-xs font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                        +{inv.dailyProfit}% / day
+                      </span>
+                    </div>
 
-      {/* CLOSED FUND RECORDS MODAL */}
-      <AnimatePresence>
-        {showClosedModal && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs focus:outline-none" onClick={() => setShowClosedModal(false)}>
-            <motion.div 
-              initial={{ y: "100%", opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: "100%", opacity: 0 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="w-full max-w-md bg-white rounded-t-[32px] sm:rounded-3xl overflow-hidden shadow-2xl relative flex flex-col max-h-[90vh]"
-              onClick={e => e.stopPropagation()}
-            >
-              {/* Header */}
-              <div className="bg-gradient-to-r from-slate-800 to-slate-950 p-6 text-white relative">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="text-xl font-black italic uppercase tracking-tighter">Closed Records</h3>
-                    <p className="text-[9px] font-black tracking-widest uppercase text-slate-400 mt-0.5">Mature & Settled Portfolios</p>
+                    <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+                      <div>
+                        <p className="text-[11px] font-medium text-slate-500">Invested</p>
+                        <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">ETB {Number(inv.amount).toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-medium text-slate-500">Term</p>
+                        <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">{inv.term} Days</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-medium text-slate-500">Est. Return</p>
+                        <p className="text-sm font-bold text-emerald-700 tabular-nums mt-0.5">+ETB {expectedIncome.toLocaleString()}</p>
+                      </div>
+                    </div>
+
+                    <ActiveInvestmentCountdown startDate={inv.startDate} term={inv.term} />
                   </div>
-                  <button onClick={() => setShowClosedModal(false)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
-                    <X size={20} />
-                  </button>
-                </div>
-              </div>
+                );
+              })}
+            </div>
+          )
+        )}
 
-              {/* Scrollable List */}
-              <div className="p-5 overflow-y-auto space-y-4 max-h-[60vh] bg-slate-50/50">
+        {activeSection === 'RECORDS' && (
+          <div className="space-y-3">
+            {allClosedRecords.length === 0 ? (
+              <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
+                <p className="text-sm font-semibold text-slate-500">{t('fund_no_records')}</p>
+                <button
+                  type="button"
+                  onClick={() => handleAction(t('financial_record'))}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap hover:bg-slate-800 active:scale-95 transition-all"
+                >
+                  {t('financial_record')}
+                </button>
+              </div>
+            ) : (
+              <>
                 {allClosedRecords.map((rec) => {
                   const dailyReward = rec.amount * (rec.dailyProfit / 100);
                   const totalProfit = dailyReward * rec.term;
                   const maturityPayout = rec.amount + totalProfit;
 
                   return (
-                    <div key={rec.id} className="bg-white border-2 border-slate-100 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                      {/* CLOSED STAMP */}
-                      <div className="absolute right-4 top-1/2 -translate-y-1/2 border-4 border-double border-red-500/85 text-red-500/85 font-black text-xs px-3.5 py-1.5 rounded uppercase tracking-widest -rotate-[15deg] bg-white/95 shadow-md select-none pointer-events-none z-20">
-                        CLOSED
+                    <div key={rec.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
+                      <div className="absolute right-4 top-1/2 -translate-y-1/2 border-2 border-double border-red-500/80 text-red-600/85 font-bold text-xs px-3 py-1 rounded -rotate-[12deg] bg-white/95 select-none pointer-events-none z-10">
+                        Closed
                       </div>
 
-                      <div className="space-y-1.5 opacity-60">
-                        <div className="flex justify-between">
-                          <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">ID: {rec.id}</span>
-                          <span className="text-[9px] font-black text-slate-400">{rec.closedDate}</span>
+                      <div className="space-y-2 opacity-75">
+                        <div className="flex items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
+                          <span>ID {rec.id}</span>
+                          <span>{rec.closedDate}</span>
                         </div>
-                        <h4 className="text-base font-black text-slate-800">{rec.name}</h4>
-                        
-                        <div className="grid grid-cols-2 gap-y-2 gap-x-1 border-t border-slate-100 pt-2 text-[11px] font-bold text-slate-500">
+                        <h4 className="text-base font-bold text-slate-900">{rec.name}</h4>
+
+                        <div className="grid grid-cols-2 gap-y-2.5 gap-x-3 border-t border-slate-100 pt-2.5 text-xs">
                           <div>
-                            <span className="text-[8px] font-black text-gray-400 block uppercase tracking-wider">Invested Capital</span>
-                            <span className="text-slate-700 font-extrabold">ETB {rec.amount.toLocaleString()}</span>
+                            <span className="text-[11px] font-medium text-slate-500 block">Invested Capital</span>
+                            <span className="text-slate-800 font-bold tabular-nums">ETB {rec.amount.toLocaleString()}</span>
                           </div>
                           <div>
-                            <span className="text-[8px] font-black text-gray-400 block uppercase tracking-wider">Maturity Return</span>
-                            <span className="text-emerald-600 font-extrabold">ETB {maturityPayout.toLocaleString()}</span>
+                            <span className="text-[11px] font-medium text-slate-500 block">Maturity Return</span>
+                            <span className="text-emerald-700 font-bold tabular-nums">ETB {maturityPayout.toLocaleString()}</span>
                           </div>
                           <div>
-                            <span className="text-[8px] font-black text-gray-400 block uppercase tracking-wider">Daily Interest</span>
-                            <span className="text-slate-700 font-extrabold">+{rec.dailyProfit}%</span>
+                            <span className="text-[11px] font-medium text-slate-500 block">Daily Interest</span>
+                            <span className="text-slate-800 font-bold tabular-nums">+{rec.dailyProfit}%</span>
                           </div>
                           <div>
-                            <span className="text-[8px] font-black text-gray-400 block uppercase tracking-wider">Term Cycle</span>
-                            <span className="text-slate-700 font-extrabold">{rec.term} Days</span>
+                            <span className="text-[11px] font-medium text-slate-500 block">Term Cycle</span>
+                            <span className="text-slate-800 font-bold tabular-nums">{rec.term} Days</span>
                           </div>
                         </div>
                       </div>
                     </div>
                   );
                 })}
-              </div>
-
-              {/* Footer */}
-              <div className="p-4 border-t border-slate-100 bg-white flex gap-3">
-                <button 
-                  onClick={() => setShowClosedModal(false)}
-                  className="w-full bg-slate-900 text-white font-black uppercase text-xs py-3 rounded-xl transition-all active:scale-[0.98]"
+                <button
+                  type="button"
+                  onClick={() => handleAction(t('financial_record'))}
+                  className="w-full min-h-[44px] py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors"
                 >
-                  Close Document
+                  {t('financial_record')}
                 </button>
-              </div>
-            </motion.div>
+              </>
+            )}
           </div>
         )}
-      </AnimatePresence>
+      </div>
+      <div className="pb-8" />
 
       {/* INVESTMENT CONFIRM & CUSTOM INPUT MODAL */}
       <AnimatePresence>
