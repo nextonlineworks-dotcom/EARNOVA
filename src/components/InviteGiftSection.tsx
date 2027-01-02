@@ -869,7 +869,7 @@ export function InviteGiftSection({
                 </p>
               </div>
               {gateCheck.os === 'android' && (
-                <ApkDownloadButton label={`Download ${APK_DISPLAY_NAME} APK`} />
+                <ApkDownloadButton label={`Install ${APK_DISPLAY_NAME} (WebAPK)`} />
               )}
             </div>
           ) : (

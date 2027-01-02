@@ -5,6 +5,10 @@ const { Pool } = pg;
 let poolInstance: pg.Pool | null = null;
 let poolUrlUsed = '';
 let schemaInitPromise: Promise<void> | null = null;
+let postgresCooldownUntil = 0;
+let lastFallbackLogAt = 0;
+
+const FALLBACK_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes before re-probing Neon
 
 function getRawDatabaseUrl(): string {
   return (process.env.DATABASE_URL || '').trim();
@@ -13,6 +17,98 @@ function getRawDatabaseUrl(): string {
 export function isPostgresConfigured(): boolean {
   const url = getRawDatabaseUrl();
   return url.startsWith('postgres://') || url.startsWith('postgresql://');
+}
+
+export function shouldUsePostgres(): boolean {
+  return isPostgresConfigured() && Date.now() >= postgresCooldownUntil;
+}
+
+export function isPostgresFallbackActive(): boolean {
+  return isPostgresConfigured() && Date.now() < postgresCooldownUntil;
+}
+
+export function markPostgresHealthy(): void {
+  postgresCooldownUntil = 0;
+}
+
+export function markPostgresUnavailable(error: unknown): void {
+  postgresCooldownUntil = Date.now() + FALLBACK_COOLDOWN_MS;
+  schemaInitPromise = null;
+  const now = Date.now();
+  if (now - lastFallbackLogAt > 30_000) {
+    lastFallbackLogAt = now;
+    const rawMsg =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+        ? error
+        : 'Database unavailable';
+    console.warn(`[Postgres] Switched to local storage fallback for 5m (${rawMsg.slice(0, 160)})`);
+  }
+}
+
+export function isPostgresQuotaOrConnectivityError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: unknown; message?: unknown; cause?: unknown };
+  const cause = (err.cause && typeof err.cause === 'object' ? err.cause : null) as
+    | { code?: unknown; message?: unknown }
+    | null;
+  const code = String(err.code || cause?.code || '').toUpperCase();
+  const message = `${String(err.message || '')} ${String(cause?.message || '')}`.toLowerCase();
+
+  // PostgreSQL resource/limit/connection error codes
+  const fallbackCodes = new Set([
+    '53100', // disk_full
+    '53200', // out_of_memory
+    '53300', // too_many_connections
+    '53400', // configuration_limit_exceeded
+    '57P01', // admin_shutdown
+    '57P02', // crash_shutdown
+    '57P03', // cannot_connect_now
+    '08000', // connection_exception
+    '08001', // sqlclient_unable_to_establish_sqlconnection
+    '08003', // connection_does_not_exist
+    '08004', // sqlserver_rejected_establishment_of_sqlconnection
+    '08006', // connection_failure
+    '08007', // transaction_resolution_unknown
+    'ECONNREFUSED',
+    'ENOTFOUND',
+    'ETIMEDOUT',
+    'ECONNRESET',
+    'EPIPE',
+    'EAI_AGAIN',
+  ]);
+  if (code && fallbackCodes.has(code)) return true;
+
+  // Neon / hosted Postgres quota, compute-hour, storage, billing, and network messages
+  const keywords = [
+    'quota',
+    'compute time',
+    'data transfer',
+    'limit exceeded',
+    'exceeded the',
+    'billing',
+    'suspended',
+    'disabled',
+    'endpoint',
+    'storage',
+    'disk full',
+    'too many connections',
+    'too many clients',
+    'remaining connection slots',
+    'connection terminated',
+    'connection timeout',
+    'timeout expired',
+    'econnrefused',
+    'etimedout',
+    'enotfound',
+    'econnreset',
+    'could not connect',
+    'database operation failed',
+    'network',
+    'read-only',
+  ];
+  return keywords.some((kw) => message.includes(kw));
 }
 
 function buildSanitizedConnectionConfig(rawUrl: string): pg.PoolConfig {
@@ -173,10 +269,15 @@ export async function queryPostgres<T extends pg.QueryResultRow = pg.QueryResult
   try {
     await ensureSchema();
     const pool = getPool();
-    return await pool.query<T>(text, params);
+    const res = await pool.query<T>(text, params);
+    markPostgresHealthy();
+    return res;
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Database operation failed';
     console.error('[Postgres] Query error:', msg);
+    if (isPostgresQuotaOrConnectivityError(error)) {
+      markPostgresUnavailable(error);
+    }
     throw new Error('Database operation failed', { cause: error });
   }
 }

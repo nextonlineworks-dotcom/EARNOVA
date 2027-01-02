@@ -1,7 +1,15 @@
 import { Express, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { ensureSchema, getPool, isPostgresConfigured, queryPostgres } from './postgres.js';
+import {
+  ensureSchema,
+  getPool,
+  isPostgresQuotaOrConnectivityError,
+  markPostgresHealthy,
+  markPostgresUnavailable,
+  queryPostgres,
+  shouldUsePostgres,
+} from './postgres.js';
 
 type StoreMap = Record<string, Record<string, Record<string, unknown>>>;
 
@@ -265,6 +273,91 @@ function saveFallbackStore(store: StoreMap): void {
   fs.renameSync(tmpFile, safeFile);
 }
 
+let lastMirrorSaveAt = 0;
+const MIRROR_THROTTLE_MS = 30_000;
+const dirtyFallbackKeys = new Set<string>();
+
+function fallbackDocKey(col: string, id: string): string {
+  return `${col}::${id}`;
+}
+
+function mirrorSnapshotToLocal(docs: StoreMap, force = false): void {
+  const now = Date.now();
+  if (!force && now - lastMirrorSaveAt < MIRROR_THROTTLE_MS) return;
+  try {
+    // Keep any dirty local writes intact until they have been replayed back into Neon
+    if (dirtyFallbackKeys.size > 0) return;
+    saveFallbackStore(docs);
+    lastMirrorSaveAt = now;
+  } catch {
+    // Ignore local mirror errors
+  }
+}
+
+function mirrorSingleDocToLocal(col: string, id: string, data: Record<string, unknown> | null): void {
+  try {
+    const store = loadFallbackStore();
+    if (data === null) {
+      if (store[col] && id in store[col]) {
+        delete store[col][id];
+        saveFallbackStore(store);
+      }
+    } else {
+      if (!store[col]) store[col] = {};
+      store[col][id] = data;
+      saveFallbackStore(store);
+    }
+    lastMirrorSaveAt = Date.now();
+  } catch {
+    // Ignore local mirror errors
+  }
+}
+
+async function flushDirtyFallbackDocsToPostgres(): Promise<void> {
+  if (dirtyFallbackKeys.size === 0 || !shouldUsePostgres()) return;
+  const keys = Array.from(dirtyFallbackKeys);
+  const store = loadFallbackStore();
+  const pool = getPool();
+  await ensureSchema();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const nowMs = Date.now();
+    for (const key of keys) {
+      const sep = key.indexOf('::');
+      if (sep === -1) continue;
+      const col = key.slice(0, sep);
+      const id = key.slice(sep + 2);
+      const data = store[col]?.[id];
+      if (!data) {
+        await client.query(
+          'DELETE FROM app_documents WHERE collection_path = $1 AND doc_id = $2',
+          [col, id]
+        );
+      } else {
+        await client.query(
+          `INSERT INTO app_documents (collection_path, doc_id, data, updated_at)
+           VALUES ($1, $2, $3::jsonb, $4)
+           ON CONFLICT (collection_path, doc_id)
+           DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+          [col, id, JSON.stringify(data), nowMs]
+        );
+      }
+    }
+    await client.query('COMMIT');
+    dirtyFallbackKeys.clear();
+    markPostgresHealthy();
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (isPostgresQuotaOrConnectivityError(err)) {
+      markPostgresUnavailable(err);
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export function registerStoreRoutes(app: Express): void {
   app.use('/api/store', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -273,30 +366,40 @@ export function registerStoreRoutes(app: Express): void {
 
   app.get('/api/store/snapshot', async (_req: Request, res: Response) => {
     try {
-      if (isPostgresConfigured()) {
-        const result = await queryPostgres<{
-          collection_path: string;
-          doc_id: string;
-          data: Record<string, unknown>;
-          updated_at: string;
-        }>('SELECT collection_path, doc_id, data, updated_at FROM app_documents');
+      if (shouldUsePostgres()) {
+        try {
+          if (dirtyFallbackKeys.size > 0) {
+            await flushDirtyFallbackDocsToPostgres();
+          }
+          const result = await queryPostgres<{
+            collection_path: string;
+            doc_id: string;
+            data: Record<string, unknown>;
+            updated_at: string;
+          }>('SELECT collection_path, doc_id, data, updated_at FROM app_documents');
 
-        const docs: StoreMap = {};
-        let maxUpdatedAt = 0;
-        for (const row of result.rows) {
-          if (!docs[row.collection_path]) docs[row.collection_path] = {};
-          docs[row.collection_path][row.doc_id] = row.data || {};
-          const ts = Number(row.updated_at) || 0;
-          if (ts > maxUpdatedAt) maxUpdatedAt = ts;
+          const docs: StoreMap = {};
+          let maxUpdatedAt = 0;
+          for (const row of result.rows) {
+            if (!docs[row.collection_path]) docs[row.collection_path] = {};
+            docs[row.collection_path][row.doc_id] = row.data || {};
+            const ts = Number(row.updated_at) || 0;
+            if (ts > maxUpdatedAt) maxUpdatedAt = ts;
+          }
+          mirrorSnapshotToLocal(docs);
+          res.json({ ok: true, backend: 'postgres', fallback: false, version: maxUpdatedAt, docs });
+          return;
+        } catch (pgErr) {
+          if (!isPostgresQuotaOrConnectivityError(pgErr)) throw pgErr;
+          markPostgresUnavailable(pgErr);
         }
-        res.json({ ok: true, backend: 'postgres', version: maxUpdatedAt, docs });
-        return;
       }
 
       const docs = loadFallbackStore();
-      res.json({ ok: true, backend: 'file', version: Date.now(), docs });
+      res.json({ ok: true, backend: 'file', fallback: true, version: Date.now(), docs });
     } catch {
-      res.status(500).json({ error: 'Could not load application records.' });
+      const docs = loadFallbackStore();
+      res.json({ ok: true, backend: 'file', fallback: true, version: Date.now(), docs });
     }
   });
 
@@ -309,24 +412,31 @@ export function registerStoreRoutes(app: Express): void {
     }
 
     try {
-      if (isPostgresConfigured()) {
-        const result = await queryPostgres<{ data: Record<string, unknown> }>(
-          'SELECT data FROM app_documents WHERE collection_path = $1 AND doc_id = $2',
-          [col, id]
-        );
-        if (result.rows.length === 0) {
-          res.json({ exists: false, id, data: null });
+      if (shouldUsePostgres()) {
+        try {
+          const result = await queryPostgres<{ data: Record<string, unknown> }>(
+            'SELECT data FROM app_documents WHERE collection_path = $1 AND doc_id = $2',
+            [col, id]
+          );
+          if (result.rows.length === 0) {
+            res.json({ exists: false, id, data: null, backend: 'postgres' });
+            return;
+          }
+          res.json({ exists: true, id, data: result.rows[0].data || {}, backend: 'postgres' });
           return;
+        } catch (pgErr) {
+          if (!isPostgresQuotaOrConnectivityError(pgErr)) throw pgErr;
+          markPostgresUnavailable(pgErr);
         }
-        res.json({ exists: true, id, data: result.rows[0].data || {} });
-        return;
       }
 
       const store = loadFallbackStore();
       const raw = store[col]?.[id];
-      res.json({ exists: raw !== undefined, id, data: raw ?? null });
+      res.json({ exists: raw !== undefined, id, data: raw ?? null, backend: 'file', fallback: true });
     } catch {
-      res.status(500).json({ error: 'Could not read document.' });
+      const store = loadFallbackStore();
+      const raw = store[col]?.[id];
+      res.json({ exists: raw !== undefined, id, data: raw ?? null, backend: 'file', fallback: true });
     }
   });
 
@@ -347,41 +457,52 @@ export function registerStoreRoutes(app: Express): void {
 
     const nowMs = Date.now();
     try {
-      if (isPostgresConfigured()) {
-        await ensureSchema();
-        const pool = getPool();
-        const client = await pool.connect();
+      if (shouldUsePostgres()) {
         try {
-          await client.query('BEGIN');
-          let nextData: Record<string, unknown>;
-          if (merge) {
-            const existingRes = await client.query<{ data: Record<string, unknown> }>(
-              'SELECT data FROM app_documents WHERE collection_path = $1 AND doc_id = $2 FOR UPDATE',
-              [col, id]
-            );
-            const existingData = existingRes.rows[0]?.data || {};
-            nextData = deepMerge(existingData, incoming as Record<string, unknown>);
-          } else {
-            nextData = deepMerge({}, incoming as Record<string, unknown>);
-          }
+          await ensureSchema();
+          const pool = getPool();
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            let nextData: Record<string, unknown>;
+            if (merge) {
+              const existingRes = await client.query<{ data: Record<string, unknown> }>(
+                'SELECT data FROM app_documents WHERE collection_path = $1 AND doc_id = $2 FOR UPDATE',
+                [col, id]
+              );
+              const existingData = existingRes.rows[0]?.data || {};
+              nextData = deepMerge(existingData, incoming as Record<string, unknown>);
+            } else {
+              nextData = deepMerge({}, incoming as Record<string, unknown>);
+            }
 
-          await client.query(
-            `INSERT INTO app_documents (collection_path, doc_id, data, updated_at)
-             VALUES ($1, $2, $3::jsonb, $4)
-             ON CONFLICT (collection_path, doc_id)
-             DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-            [col, id, JSON.stringify(nextData), nowMs]
-          );
-          await client.query('COMMIT');
-          res.json({ ok: true, id, data: nextData, updatedAt: nowMs });
-          return;
-        } catch (txErr) {
-          await client.query('ROLLBACK').catch(() => {});
-          console.error('[Store] Transaction error:', txErr instanceof Error ? txErr.message : String(txErr));
-          res.status(500).json({ error: 'Could not save document.' });
-          return;
-        } finally {
-          client.release();
+            await client.query(
+              `INSERT INTO app_documents (collection_path, doc_id, data, updated_at)
+               VALUES ($1, $2, $3::jsonb, $4)
+               ON CONFLICT (collection_path, doc_id)
+               DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+              [col, id, JSON.stringify(nextData), nowMs]
+            );
+            await client.query('COMMIT');
+            markPostgresHealthy();
+            dirtyFallbackKeys.delete(fallbackDocKey(col, id));
+            mirrorSingleDocToLocal(col, id, nextData);
+            res.json({ ok: true, backend: 'postgres', fallback: false, id, data: nextData, updatedAt: nowMs });
+            return;
+          } catch (txErr) {
+            await client.query('ROLLBACK').catch(() => {});
+            if (isPostgresQuotaOrConnectivityError(txErr)) {
+              markPostgresUnavailable(txErr);
+            } else {
+              console.error('[Store] Transaction error:', txErr instanceof Error ? txErr.message : String(txErr));
+              throw txErr;
+            }
+          } finally {
+            client.release();
+          }
+        } catch (pgErr) {
+          if (!isPostgresQuotaOrConnectivityError(pgErr)) throw pgErr;
+          markPostgresUnavailable(pgErr);
         }
       }
 
@@ -391,9 +512,17 @@ export function registerStoreRoutes(app: Express): void {
       const nextData = deepMerge(existingData, incoming as Record<string, unknown>);
       store[col][id] = nextData;
       saveFallbackStore(store);
-      res.json({ ok: true, id, data: nextData, updatedAt: nowMs });
+      dirtyFallbackKeys.add(fallbackDocKey(col, id));
+      res.json({ ok: true, backend: 'file', fallback: true, id, data: nextData, updatedAt: nowMs });
     } catch {
-      res.status(500).json({ error: 'Could not save document.' });
+      const store = loadFallbackStore();
+      if (!store[col]) store[col] = {};
+      const existingData = merge ? store[col][id] || {} : {};
+      const nextData = deepMerge(existingData, incoming as Record<string, unknown>);
+      store[col][id] = nextData;
+      saveFallbackStore(store);
+      dirtyFallbackKeys.add(fallbackDocKey(col, id));
+      res.json({ ok: true, backend: 'file', fallback: true, id, data: nextData, updatedAt: nowMs });
     }
   });
 
@@ -406,13 +535,20 @@ export function registerStoreRoutes(app: Express): void {
     }
 
     try {
-      if (isPostgresConfigured()) {
-        await queryPostgres(
-          'DELETE FROM app_documents WHERE collection_path = $1 AND doc_id = $2',
-          [col, id]
-        );
-        res.json({ ok: true });
-        return;
+      if (shouldUsePostgres()) {
+        try {
+          await queryPostgres(
+            'DELETE FROM app_documents WHERE collection_path = $1 AND doc_id = $2',
+            [col, id]
+          );
+          dirtyFallbackKeys.delete(fallbackDocKey(col, id));
+          mirrorSingleDocToLocal(col, id, null);
+          res.json({ ok: true, backend: 'postgres', fallback: false });
+          return;
+        } catch (pgErr) {
+          if (!isPostgresQuotaOrConnectivityError(pgErr)) throw pgErr;
+          markPostgresUnavailable(pgErr);
+        }
       }
 
       const store = loadFallbackStore();
@@ -420,9 +556,16 @@ export function registerStoreRoutes(app: Express): void {
         delete store[col][id];
         saveFallbackStore(store);
       }
-      res.json({ ok: true });
+      dirtyFallbackKeys.add(fallbackDocKey(col, id));
+      res.json({ ok: true, backend: 'file', fallback: true });
     } catch {
-      res.status(500).json({ error: 'Could not delete document.' });
+      const store = loadFallbackStore();
+      if (store[col] && id in store[col]) {
+        delete store[col][id];
+        saveFallbackStore(store);
+      }
+      dirtyFallbackKeys.add(fallbackDocKey(col, id));
+      res.json({ ok: true, backend: 'file', fallback: true });
     }
   });
 
@@ -438,41 +581,50 @@ export function registerStoreRoutes(app: Express): void {
     let imported = 0;
 
     try {
-      if (isPostgresConfigured()) {
-        await ensureSchema();
-        const pool = getPool();
-        const client = await pool.connect();
+      if (shouldUsePostgres()) {
         try {
-          await client.query('BEGIN');
-          for (const [col, colDocs] of Object.entries(docs as Record<string, unknown>)) {
-            if (!isValidCollectionPath(col) || !colDocs || typeof colDocs !== 'object' || Array.isArray(colDocs)) {
-              continue;
-            }
-            for (const [id, rawDoc] of Object.entries(colDocs as Record<string, unknown>)) {
-              if (!isValidDocId(id) || !rawDoc || typeof rawDoc !== 'object' || Array.isArray(rawDoc)) {
+          await ensureSchema();
+          const pool = getPool();
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            for (const [col, colDocs] of Object.entries(docs as Record<string, unknown>)) {
+              if (!isValidCollectionPath(col) || !colDocs || typeof colDocs !== 'object' || Array.isArray(colDocs)) {
                 continue;
               }
-              const cleaned = sanitizeJsonValue(rawDoc);
-              if (!cleaned || typeof cleaned !== 'object') continue;
-              const result = await client.query(
-                `INSERT INTO app_documents (collection_path, doc_id, data, updated_at)
-                 VALUES ($1, $2, $3::jsonb, $4)
-                 ON CONFLICT (collection_path, doc_id) DO NOTHING`,
-                [col, id, JSON.stringify(cleaned), nowMs]
-              );
-              if ((result.rowCount || 0) > 0) imported++;
+              for (const [id, rawDoc] of Object.entries(colDocs as Record<string, unknown>)) {
+                if (!isValidDocId(id) || !rawDoc || typeof rawDoc !== 'object' || Array.isArray(rawDoc)) {
+                  continue;
+                }
+                const cleaned = sanitizeJsonValue(rawDoc);
+                if (!cleaned || typeof cleaned !== 'object') continue;
+                const result = await client.query(
+                  `INSERT INTO app_documents (collection_path, doc_id, data, updated_at)
+                   VALUES ($1, $2, $3::jsonb, $4)
+                   ON CONFLICT (collection_path, doc_id) DO NOTHING`,
+                  [col, id, JSON.stringify(cleaned), nowMs]
+                );
+                if ((result.rowCount || 0) > 0) imported++;
+              }
             }
+            await client.query('COMMIT');
+            markPostgresHealthy();
+            res.json({ ok: true, backend: 'postgres', fallback: false, imported });
+            return;
+          } catch (txErr) {
+            await client.query('ROLLBACK').catch(() => {});
+            if (isPostgresQuotaOrConnectivityError(txErr)) {
+              markPostgresUnavailable(txErr);
+            } else {
+              console.error('[Store] Sync import error:', txErr instanceof Error ? txErr.message : String(txErr));
+              throw txErr;
+            }
+          } finally {
+            client.release();
           }
-          await client.query('COMMIT');
-          res.json({ ok: true, imported });
-          return;
-        } catch (txErr) {
-          await client.query('ROLLBACK').catch(() => {});
-          console.error('[Store] Sync import error:', txErr instanceof Error ? txErr.message : String(txErr));
-          res.status(500).json({ error: 'Could not import records.' });
-          return;
-        } finally {
-          client.release();
+        } catch (pgErr) {
+          if (!isPostgresQuotaOrConnectivityError(pgErr)) throw pgErr;
+          markPostgresUnavailable(pgErr);
         }
       }
 
@@ -490,15 +642,16 @@ export function registerStoreRoutes(app: Express): void {
             const cleaned = sanitizeJsonValue(rawDoc);
             if (cleaned && typeof cleaned === 'object') {
               store[col][id] = cleaned as Record<string, unknown>;
+              dirtyFallbackKeys.add(fallbackDocKey(col, id));
               imported++;
             }
           }
         }
       }
       if (imported > 0) saveFallbackStore(store);
-      res.json({ ok: true, imported });
+      res.json({ ok: true, backend: 'file', fallback: true, imported });
     } catch {
-      res.status(500).json({ error: 'Could not import records.' });
+      res.json({ ok: true, backend: 'file', fallback: true, imported });
     }
   });
 }

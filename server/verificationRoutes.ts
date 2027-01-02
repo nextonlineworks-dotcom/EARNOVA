@@ -2,7 +2,12 @@ import { Express, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { isPostgresConfigured, queryPostgres } from './postgres.js';
+import {
+  isPostgresQuotaOrConnectivityError,
+  markPostgresUnavailable,
+  queryPostgres,
+  shouldUsePostgres,
+} from './postgres.js';
 
 interface VerificationDb {
   adminGateSalt?: string;
@@ -81,40 +86,82 @@ function saveDb(db: VerificationDb): void {
   fs.renameSync(tmpFile, safeFile);
 }
 
+let dirtyVerificationFallback = false;
+
 async function loadDbAsync(): Promise<VerificationDb> {
-  if (isPostgresConfigured()) {
-    const result = await queryPostgres<{ data: Partial<VerificationDb> }>(
-      'SELECT data FROM verification_state WHERE key = $1',
-      ['main']
-    );
-    if (result.rows.length > 0 && result.rows[0].data) {
-      return normalizeDb(result.rows[0].data);
+  if (shouldUsePostgres()) {
+    try {
+      if (dirtyVerificationFallback) {
+        const localPending = loadDb();
+        await queryPostgres(
+          `INSERT INTO verification_state (key, data, updated_at)
+           VALUES ($1, $2::jsonb, $3)
+           ON CONFLICT (key)
+           DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+          ['main', JSON.stringify(localPending), Date.now()]
+        );
+        dirtyVerificationFallback = false;
+        return localPending;
+      }
+
+      const result = await queryPostgres<{ data: Partial<VerificationDb> }>(
+        'SELECT data FROM verification_state WHERE key = $1',
+        ['main']
+      );
+      if (result.rows.length > 0 && result.rows[0].data) {
+        const normalized = normalizeDb(result.rows[0].data);
+        try {
+          saveDb(normalized);
+        } catch {}
+        return normalized;
+      }
+      // Seed Postgres on first read if local verification_db.json already has data
+      const seeded = loadDb();
+      await queryPostgres(
+        `INSERT INTO verification_state (key, data, updated_at)
+         VALUES ($1, $2::jsonb, $3)
+         ON CONFLICT (key) DO NOTHING`,
+        ['main', JSON.stringify(seeded), Date.now()]
+      );
+      return seeded;
+    } catch (err) {
+      if (isPostgresQuotaOrConnectivityError(err)) {
+        markPostgresUnavailable(err);
+        return loadDb();
+      }
+      throw err;
     }
-    // Seed Postgres on first read if local verification_db.json already has data
-    const seeded = loadDb();
-    await queryPostgres(
-      `INSERT INTO verification_state (key, data, updated_at)
-       VALUES ($1, $2::jsonb, $3)
-       ON CONFLICT (key) DO NOTHING`,
-      ['main', JSON.stringify(seeded), Date.now()]
-    );
-    return seeded;
   }
   return loadDb();
 }
 
 async function saveDbAsync(db: VerificationDb): Promise<void> {
-  if (isPostgresConfigured()) {
-    await queryPostgres(
-      `INSERT INTO verification_state (key, data, updated_at)
-       VALUES ($1, $2::jsonb, $3)
-       ON CONFLICT (key)
-       DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-      ['main', JSON.stringify(db), Date.now()]
-    );
-    return;
+  // Always keep local verification_db.json updated so Neon limit switches lose nothing
+  try {
+    saveDb(db);
+  } catch {}
+
+  if (shouldUsePostgres()) {
+    try {
+      await queryPostgres(
+        `INSERT INTO verification_state (key, data, updated_at)
+         VALUES ($1, $2::jsonb, $3)
+         ON CONFLICT (key)
+         DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+        ['main', JSON.stringify(db), Date.now()]
+      );
+      dirtyVerificationFallback = false;
+      return;
+    } catch (err) {
+      if (isPostgresQuotaOrConnectivityError(err)) {
+        markPostgresUnavailable(err);
+        dirtyVerificationFallback = true;
+        return;
+      }
+      throw err;
+    }
   }
-  saveDb(db);
+  dirtyVerificationFallback = true;
 }
 
 function wrapAsync(fn: (req: Request, res: Response) => Promise<void>) {

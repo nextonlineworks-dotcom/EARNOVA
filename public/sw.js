@@ -1,5 +1,5 @@
-// EARNOVA High-Performance Offline Service Worker
-const CACHE_NAME = 'earnova-v7';
+// Sunshine's Library High-Performance Offline Service Worker
+const CACHE_NAME = 'earnova-v8';
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/icon.svg',
@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch Event - Network-first to prevent stale mismatched JS/Firebase module graphs
+// Fetch Event - Network-first to prevent stale mismatched JS module graphs
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   
@@ -46,7 +46,10 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/downloads/') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/@') ||
-    url.pathname.startsWith('/node_modules/')
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.endsWith('.ts') ||
+    url.pathname.endsWith('.tsx') ||
+    url.searchParams.has('t')
   ) {
     return;
   }

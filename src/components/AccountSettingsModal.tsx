@@ -521,9 +521,9 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
                   onInstallApp();
                 }
               }} 
-              className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-200 hover:from-blue-500 hover:to-indigo-500 active:scale-95 transition-all flex items-center justify-center gap-2"
+              className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-200 hover:from-blue-500 hover:to-indigo-500 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              Download App <Download size={14} />
+              Install App (WebAPK) <Download size={14} />
             </button>
           </div>
         );

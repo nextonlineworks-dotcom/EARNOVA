@@ -8,7 +8,17 @@ const STORAGE_KEY = 'earnova_local_db_v1';
 const LEGACY_PROFILES_KEY = 'earnova_local_profiles';
 const LOGGED_IN_PHONE_KEY = 'earnova_logged_in_phone';
 const SERVER_SYNCED_KEY = 'earnova_pg_synced_v1';
-const STORE_POLL_INTERVAL_MS = 4000;
+const PENDING_WRITES_KEY = 'earnova_pending_writes_v1';
+const STORE_POLL_INTERVAL_MS = 30_000;
+
+interface PendingLocalWrite {
+  op: 'set' | 'delete';
+  col: string;
+  id: string;
+  data?: Record<string, any>;
+  merge?: boolean;
+  ts: number;
+}
 
 type Listener = () => void;
 
@@ -19,10 +29,50 @@ let remoteSyncAttached = false;
 let initialSyncPromise: Promise<void> | null = null;
 let activeSyncPromise: Promise<void> | null = null;
 let hasCompletedInitialSync = false;
+let flushingPendingWrites = false;
 
 const docWriteSeq = new Map<string, number>();
 const pendingDocWrites = new Map<string, number>();
 const docWriteQueue = new Map<string, Promise<void>>();
+
+function loadPendingWrites(): Record<string, PendingLocalWrite> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(PENDING_WRITES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePendingWrites(map: Record<string, PendingLocalWrite>): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (Object.keys(map).length === 0) {
+      localStorage.removeItem(PENDING_WRITES_KEY);
+    } else {
+      localStorage.setItem(PENDING_WRITES_KEY, JSON.stringify(map));
+    }
+  } catch {}
+}
+
+function recordPendingWrite(entry: PendingLocalWrite): void {
+  const map = loadPendingWrites();
+  map[docKey(entry.col, entry.id)] = entry;
+  savePendingWrites(map);
+}
+
+function clearPendingWrite(col: string, id: string, maxTs?: number): void {
+  const map = loadPendingWrites();
+  const key = docKey(col, id);
+  const existing = map[key];
+  if (!existing) return;
+  if (maxTs !== undefined && existing.ts > maxTs) return;
+  delete map[key];
+  savePendingWrites(map);
+}
 
 function docKey(collectionPath: string, id: string): string {
   return `${collectionPath}::${id}`;
@@ -360,9 +410,13 @@ function applyServerSnapshot(serverDocs: Record<string, Record<string, any>>): v
     merged[col] = { ...colDocs };
   }
 
-  // Keep local optimistic state for any document with an in-flight server mutation
+  // Keep local state for any document with an in-flight OR queued offline/fallback mutation
+  const protectedKeys = new Set<string>(Object.keys(loadPendingWrites()));
   pendingDocWrites.forEach((count, key) => {
-    if (count <= 0) return;
+    if (count > 0) protectedKeys.add(key);
+  });
+
+  protectedKeys.forEach((key) => {
     const sepIdx = key.indexOf('::');
     if (sepIdx === -1) return;
     const col = key.slice(0, sepIdx);
@@ -429,6 +483,67 @@ async function migrateLocalDocsIfNeeded(serverDocs: Record<string, Record<string
   return 0;
 }
 
+async function flushPendingWritesToServer(): Promise<boolean> {
+  if (flushingPendingWrites || typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return false;
+  }
+  const pending = loadPendingWrites();
+  const entries = Object.values(pending).sort((a, b) => a.ts - b.ts);
+  if (entries.length === 0) return false;
+
+  flushingPendingWrites = true;
+  let flushedAny = false;
+  try {
+    for (const item of entries) {
+      try {
+        if (item.op === 'delete') {
+          const res = await fetchWithTimeout(
+            '/api/store/delete',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ collection: item.col, id: item.id }),
+            },
+            5000
+          );
+          if (!res.ok) break;
+          const json = await res.json();
+          if (json?.backend === 'file' || json?.fallback) break;
+          clearPendingWrite(item.col, item.id, item.ts);
+          flushedAny = true;
+        } else {
+          const latestDoc = loadStore()[item.col]?.[item.id];
+          const payloadData = latestDoc && typeof latestDoc === 'object' ? latestDoc : item.data || {};
+          const res = await fetchWithTimeout(
+            '/api/store/set',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                collection: item.col,
+                id: item.id,
+                data: payloadData,
+                merge: Boolean(item.merge),
+              }),
+            },
+            6000
+          );
+          if (!res.ok) break;
+          const json = await res.json();
+          if (json?.backend === 'file' || json?.fallback) break;
+          clearPendingWrite(item.col, item.id, item.ts);
+          flushedAny = true;
+        }
+      } catch {
+        break;
+      }
+    }
+  } finally {
+    flushingPendingWrites = false;
+  }
+  return flushedAny;
+}
+
 async function syncFromServer(): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
   if (activeSyncPromise) return activeSyncPromise;
@@ -439,6 +554,21 @@ async function syncFromServer(): Promise<void> {
       if (!res.ok) return;
       const json = await res.json();
       if (!json?.ok || !json?.docs || typeof json.docs !== 'object') return;
+
+      const isOnlinePostgres = json.backend === 'postgres' && !json.fallback;
+      if (isOnlinePostgres) {
+        const flushed = await flushPendingWritesToServer();
+        if (flushed) {
+          const refreshed = await fetchWithTimeout('/api/store/snapshot', { method: 'GET' }, 4500);
+          if (refreshed.ok) {
+            const refreshedJson = await refreshed.json();
+            if (refreshedJson?.ok && refreshedJson?.docs && typeof refreshedJson.docs === 'object') {
+              applyServerSnapshot(refreshedJson.docs);
+              return;
+            }
+          }
+        }
+      }
 
       const serverDocs = json.docs as Record<string, Record<string, any>>;
       const imported = await migrateLocalDocsIfNeeded(serverDocs);
@@ -454,7 +584,7 @@ async function syncFromServer(): Promise<void> {
       }
       applyServerSnapshot(serverDocs);
     } catch {
-      // Keep local mirror active when server is temporarily unreachable
+      // Keep local mirror active when server/Neon is unreachable or at limit
     } finally {
       hasCompletedInitialSync = true;
       activeSyncPromise = null;
@@ -938,7 +1068,11 @@ function pushRemoteSet(
 ): void {
   const key = docKey(collectionPath, id);
   const seq = (docWriteSeq.get(key) || 0) + 1;
+  const writeTs = Date.now();
   docWriteSeq.set(key, seq);
+
+  // Store pending write immediately so offline/Neon-limit states never lose local changes
+  recordPendingWrite({ op: 'set', col: collectionPath, id, data: wirePayload, merge, ts: writeTs });
 
   enqueueRemoteMutation(collectionPath, id, seq, async () => {
     const res = await fetchWithTimeout(
@@ -957,6 +1091,9 @@ function pushRemoteSet(
     );
     if (!res.ok) return;
     const json = await res.json();
+    if (json?.ok && json?.backend === 'postgres' && !json?.fallback) {
+      clearPendingWrite(collectionPath, id, writeTs);
+    }
     if (json?.ok && json?.data && typeof json.data === 'object' && docWriteSeq.get(key) === seq) {
       const latest = loadStore();
       if (!latest[collectionPath]) latest[collectionPath] = {};
@@ -1016,10 +1153,13 @@ export async function deleteDoc(ref: DocumentReference): Promise<void> {
   }
   const key = docKey(ref.collectionPath, ref.id);
   const seq = (docWriteSeq.get(key) || 0) + 1;
+  const writeTs = Date.now();
   docWriteSeq.set(key, seq);
 
+  recordPendingWrite({ op: 'delete', col: ref.collectionPath, id: ref.id, ts: writeTs });
+
   enqueueRemoteMutation(ref.collectionPath, ref.id, seq, async () => {
-    await fetchWithTimeout(
+    const res = await fetchWithTimeout(
       '/api/store/delete',
       {
         method: 'POST',
@@ -1028,6 +1168,11 @@ export async function deleteDoc(ref: DocumentReference): Promise<void> {
       },
       6000
     );
+    if (!res.ok) return;
+    const json = await res.json();
+    if (json?.ok && json?.backend === 'postgres' && !json?.fallback) {
+      clearPendingWrite(ref.collectionPath, ref.id, writeTs);
+    }
   });
 }
 

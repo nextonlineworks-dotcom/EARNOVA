@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import { runSalaryDistribution, initializeSalaryScheduler } from "./server/salaryService.js";
 import { registerVerificationRoutes } from "./server/verificationRoutes.js";
 import { registerStoreRoutes } from "./server/storeRoutes.js";
+import { isPostgresConfigured, isPostgresFallbackActive } from "./server/postgres.js";
 
 function getLatestMtime(dir: string): number {
   let latest = 0;
@@ -98,7 +99,12 @@ async function startServer() {
   });
 
   app.get("/api/health", (req, res) => {
-    res.json({ status: "ok", timestamp: new Date().toISOString() });
+    const database = !isPostgresConfigured()
+      ? "local"
+      : isPostgresFallbackActive()
+      ? "local-fallback"
+      : "postgres";
+    res.json({ status: "ok", database, timestamp: new Date().toISOString() });
   });
 
   // API router to manually trigger monthly position salary distributions

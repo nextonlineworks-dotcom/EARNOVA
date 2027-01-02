@@ -1,11 +1,12 @@
 {
   "id": "/",
   "name": "Sunshine's Library - Book Rating & Rewards",
-  "short_name": "Sunshine's Library",
+  "short_name": "Sunshine",
   "description": "Discover books, share ratings, and earn rewards daily.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "prefer_related_applications": false,
   "orientation": "portrait-primary",
   "background_color": "#0E1322",
   "theme_color": "#0E1322",

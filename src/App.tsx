@@ -70,6 +70,7 @@ import { CommunityModal } from './components/CommunityModal';
 import { WhiteScreenLockoutOverlay, UnlockCodeRedeemModal } from './components/WhiteScreenLockoutOverlay';
 import { InviteGiftSection, InviteGiftCreditResult } from './components/InviteGiftSection';
 import { ApkDownloadButton } from './components/ApkDownloadButton';
+import { promptWebApkInstall, useWebApkInstall } from './utils/webApkInstall';
 import {
   INVITE_BONUS_AMOUNT,
   JOB_INVITE_GIFT_PERCENT,
@@ -314,21 +315,9 @@ export default function App() {
     return [];
   });
   
-  // Custom states for high-fidelity downloadable (PWA) installation
-  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+  // Shared WebAPK install state for direct one-tap installation
+  const { isInstallable: isWebApkInstallable, isInstalled: isWebApkAlreadyInstalled } = useWebApkInstall();
   const [showInstallGuideModal, setShowInstallGuideModal] = useState(false);
-
-  useEffect(() => {
-    const handleBeforePrompt = (e: any) => {
-      e.preventDefault();
-      setDeferredInstallPrompt(e);
-      console.log('beforeinstallprompt event stashed successfully');
-    };
-    window.addEventListener('beforeinstallprompt', handleBeforePrompt);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforePrompt);
-    };
-  }, []);
 
   useEffect(() => {
     localStorage.setItem('user_investments', JSON.stringify(investments));
@@ -1871,19 +1860,22 @@ export default function App() {
     if (WebApp?.HapticFeedback) {
       WebApp.HapticFeedback.impactOccurred('medium');
     }
-    if (deferredInstallPrompt) {
-      try {
-        deferredInstallPrompt.prompt();
-        const { outcome } = await deferredInstallPrompt.userChoice;
-        console.log(`User choice outcome: ${outcome}`);
-        setDeferredInstallPrompt(null);
-      } catch (err) {
-        console.warn('Error during native install prompt:', err);
-        setShowInstallGuideModal(true);
-      }
-    } else {
-      setShowInstallGuideModal(true);
+    if (isWebApkAlreadyInstalled) {
+      showNotification("Sunshine's Library is already installed on your device!", 'success');
+      return;
     }
+    if (isWebApkInstallable) {
+      const outcome = await promptWebApkInstall();
+      if (outcome === 'accepted') {
+        showNotification("Sunshine's Library WebAPK is installing!", 'success');
+        setShowInstallGuideModal(false);
+        return;
+      }
+      if (outcome === 'dismissed') {
+        return;
+      }
+    }
+    setShowInstallGuideModal(true);
   };
 
   const renderPage = () => {
@@ -2317,8 +2309,12 @@ export default function App() {
               </div>
 
               <ApkDownloadButton
-                label="Download Sunshine's Library (APK)"
+                label="Install Sunshine's Library (WebAPK)"
                 tone="dark"
+                onInstalled={() => {
+                  showNotification("Sunshine's Library WebAPK is installing!", 'success');
+                  setShowInstallGuideModal(false);
+                }}
                 className="rounded-2xl py-3.5 text-[11px] font-black uppercase tracking-wider shadow-lg shadow-blue-500/20"
               />
 
