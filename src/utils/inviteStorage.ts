@@ -486,6 +486,27 @@ export async function lockOneTimeGiftGeneration(params: {
   });
 }
 
+export async function saveVerifiedInviterForPhone(params: {
+  phone: string;
+  inviterName: string;
+  inviterPhone: string;
+  inviterMaskedPhone: string;
+}): Promise<PerUserInviteState> {
+  ensureInviteRemoteSync();
+  return withInviteMutex(() => {
+    const key = normalizeInvitePhone(params.phone) || String(params.phone || 'anon');
+    const root = loadRoot();
+    const state = root.users[key] ? { ...DEFAULT_USER_STATE(), ...root.users[key] } : DEFAULT_USER_STATE();
+    state.verifiedInviterName = params.inviterName || state.verifiedInviterName || 'Member';
+    state.verifiedInviterPhone = params.inviterPhone;
+    state.verifiedInviterMaskedPhone = params.inviterMaskedPhone;
+    root.users[key] = state;
+    saveRoot(root);
+    pushInviteUserToServer(key, state);
+    return recalcTotals({ ...state });
+  });
+}
+
 export async function saveJobUpgradeGiftCode(
   phone: string,
   entry: JobUpgradeGiftCodeEntry

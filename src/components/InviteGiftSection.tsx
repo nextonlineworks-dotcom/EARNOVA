@@ -46,6 +46,7 @@ import {
   getPhoneTail,
   getShareTemplates,
   isRegularUserLevel,
+  maskInviterPhone,
   normalizeInvitePhone,
   verifyInviterCode,
 } from '../utils/inviteGiftCodeEngine';
@@ -237,13 +238,21 @@ export function InviteGiftSection({
 
   useEffect(() => {
     refreshLocalInviteState();
-    // Load persisted verified inviter details if already locked
+    // Load persisted verified inviter details if already saved (at registration or lock)
     const st = getInviteStateForPhone(userPhone);
     if (st.verifiedInviterPhone && st.verifiedInviterMaskedPhone) {
       setVerifiedInviter({
-        name: st.verifiedInviterName || 'Member',
+        name: st.verifiedInviterName || currentUser?.verifiedInviterName || 'Member',
         phone: st.verifiedInviterPhone,
         maskedPhone: st.verifiedInviterMaskedPhone,
+        rank: 'MEMBER',
+      });
+    } else if (currentUser?.invitedBy) {
+      const fallbackPhone = String(currentUser.invitedBy).trim();
+      setVerifiedInviter({
+        name: currentUser?.verifiedInviterName || 'Member',
+        phone: fallbackPhone,
+        maskedPhone: currentUser?.verifiedInviterMaskedPhone || maskInviterPhone(fallbackPhone),
         rank: 'MEMBER',
       });
     } else {
@@ -258,7 +267,7 @@ export function InviteGiftSection({
       refreshLocalInviteState();
     });
     return unsub;
-  }, [userPhone]);
+  }, [userPhone, currentUser?.invitedBy, currentUser?.verifiedInviterName, currentUser?.verifiedInviterMaskedPhone]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1041,92 +1050,116 @@ export function InviteGiftSection({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <p className="text-[11.5px] text-slate-600 leading-relaxed">
-                          Paste your inviter&apos;s <span className="font-mono font-bold text-slate-800">{INVITER_PREFIX}...</span> code to generate a one-time <span className="font-bold text-emerald-700">12% bonus code</span> to send to them. <span className="font-semibold text-slate-800">This will NOT decrease from your balance.</span>
-                        </p>
-
-                        {!isRegularOrVip && (
-                          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-semibold leading-snug">
-                            <Lock size={15} className="shrink-0 mt-0.5 text-amber-700" />
-                            <div className="space-y-1.5">
-                              <p>
-                                <strong>Regular / VIP Required:</strong> Upgrade to <strong>Job 1 or higher</strong> to verify an inviter code and send the 1-time gift code.
-                              </p>
-                              {onClose && (
-                                <button
-                                  type="button"
-                                  onClick={onClose}
-                                  className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold uppercase tracking-wider"
-                                >
-                                  Upgrade to Job 1+
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        <textarea
-                          rows={2}
-                          disabled={!isRegularOrVip}
-                          value={inviterCodeInput}
-                          onChange={(e) => {
-                            setInviterCodeInput(e.target.value);
-                            setInviterVerifyError(null);
-                            setVerifiedInviter(null);
-                          }}
-                          placeholder={`Paste ${INVITER_PREFIX}... code or invite message`}
-                          className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none focus:bg-white resize-none disabled:opacity-50 disabled:cursor-not-allowed"
-                        />
-
-                        {inviterVerifyError && (
-                          <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
-                            <AlertCircle size={14} className="shrink-0 mt-0.5" />
-                            <span>{inviterVerifyError}</span>
-                          </div>
-                        )}
-
-                        {!verifiedInviter ? (
-                          <button
-                            type="button"
-                            disabled={!isRegularOrVip}
-                            onClick={handleVerifyInviter}
-                            className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                          >
-                            {isRegularOrVip ? 'Verify Inviter Code' : 'Regular / VIP (Job 1+) Required'}
-                          </button>
-                        ) : (
+                        {verifiedInviter ? (
                           <div className="space-y-3">
                             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
                               <div>
-                                <p className="text-[10px] font-bold text-emerald-700 uppercase">Verified Inviter</p>
+                                <p className="text-[10px] font-bold text-emerald-700 uppercase">Verified Inviter (Auto-Verified)</p>
                                 <p className="text-xs font-bold text-slate-900 mt-0.5">{verifiedInviter.name}</p>
                                 <p className="text-[11px] font-mono text-slate-600">{verifiedInviter.maskedPhone}</p>
                               </div>
                               <CheckCircle2 size={20} className="text-emerald-600 shrink-0" />
                             </div>
 
-                            {genError && (
-                              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
-                                {genError}
+                            {!isRegularOrVip ? (
+                              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-semibold leading-snug">
+                                <Sparkles size={15} className="shrink-0 mt-0.5 text-amber-700" />
+                                <div className="space-y-1.5">
+                                  <p>
+                                    Your inviter is verified! Your one-time <strong>12% bonus code</strong> will be generated automatically inside the app as soon as you join <strong>Job 1 or higher</strong>. It will <strong>NOT</strong> decrease from your balance.
+                                  </p>
+                                  {onClose && (
+                                    <button
+                                      type="button"
+                                      onClick={onClose}
+                                      className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                                    >
+                                      Upgrade to Job 1+
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                {genError && (
+                                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
+                                    {genError}
+                                  </div>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={genBusy}
+                                  onClick={handleGenerateOneTimeGift}
+                                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                                >
+                                  {genBusy
+                                    ? 'Generating...'
+                                    : myTwelvePctBonusAmount > 0
+                                    ? `Generate 1-Time 12% Bonus Code (+${myTwelvePctBonusAmount} ${REWARD_UNIT})`
+                                    : 'Generate 1-Time 12% Bonus Code'}
+                                </button>
+                                <p className="text-[10px] text-slate-500 text-center">
+                                  Does NOT decrease from your balance · One-time code for your inviter.
+                                </p>
+                              </>
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-[11.5px] text-slate-600 leading-relaxed">
+                              Paste your inviter&apos;s <span className="font-mono font-bold text-slate-800">{INVITER_PREFIX}...</span> code to generate a one-time <span className="font-bold text-emerald-700">12% bonus code</span> to send to them. <span className="font-semibold text-slate-800">This will NOT decrease from your balance.</span>
+                            </p>
+
+                            {!isRegularOrVip && (
+                              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] font-semibold leading-snug">
+                                <Lock size={15} className="shrink-0 mt-0.5 text-amber-700" />
+                                <div className="space-y-1.5">
+                                  <p>
+                                    <strong>Regular / VIP Required:</strong> Upgrade to <strong>Job 1 or higher</strong> to verify an inviter code and send the 1-time gift code.
+                                  </p>
+                                  {onClose && (
+                                    <button
+                                      type="button"
+                                      onClick={onClose}
+                                      className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold uppercase tracking-wider"
+                                    >
+                                      Upgrade to Job 1+
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            <textarea
+                              rows={2}
+                              disabled={!isRegularOrVip}
+                              value={inviterCodeInput}
+                              onChange={(e) => {
+                                setInviterCodeInput(e.target.value);
+                                setInviterVerifyError(null);
+                                setVerifiedInviter(null);
+                              }}
+                              placeholder={`Paste ${INVITER_PREFIX}... code or invite message`}
+                              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none focus:bg-white resize-none disabled:opacity-50 disabled:cursor-not-allowed"
+                            />
+
+                            {inviterVerifyError && (
+                              <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
+                                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                                <span>{inviterVerifyError}</span>
                               </div>
                             )}
 
                             <button
                               type="button"
-                              disabled={genBusy}
-                              onClick={handleGenerateOneTimeGift}
-                              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                              disabled={!isRegularOrVip}
+                              onClick={handleVerifyInviter}
+                              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                             >
-                              {genBusy
-                                ? 'Generating...'
-                                : myTwelvePctBonusAmount > 0
-                                ? `Generate 1-Time 12% Bonus Code (+${myTwelvePctBonusAmount} ${REWARD_UNIT})`
-                                : 'Generate 1-Time 12% Bonus Code'}
+                              {isRegularOrVip ? 'Verify Inviter Code' : 'Regular / VIP (Job 1+) Required'}
                             </button>
-                            <p className="text-[10px] text-slate-500 text-center">
-                              Does NOT decrease from your balance · One-time code for your inviter.
-                            </p>
-                          </div>
+                          </>
                         )}
                       </div>
                     )}
