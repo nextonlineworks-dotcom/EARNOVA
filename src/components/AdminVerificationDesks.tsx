@@ -125,8 +125,8 @@ const CopyChip: React.FC<{ text: string; label?: string; className?: string }> =
       onClick={handleCopy}
       className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
         copied
-          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-          : 'bg-white/10 hover:bg-white/15 text-slate-200 border border-white/10'
+          ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
+          : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'
       } ${className}`}
     >
       {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
@@ -261,22 +261,22 @@ export const AdminGateScreen: React.FC<AdminGateScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#020617] text-white flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-slate-900/90 border border-white/10 rounded-3xl p-6 shadow-2xl">
+    <div className="min-h-screen bg-[#F4F7FB] text-slate-900 flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white border border-slate-200 rounded-3xl p-6 shadow-md">
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center mb-3">
-            <Shield className="w-7 h-7 text-blue-400" />
+          <div className="w-14 h-14 rounded-2xl bg-blue-600/20 border border-blue-200 flex items-center justify-center mb-3">
+            <Shield className="w-7 h-7 text-blue-700" />
           </div>
           <h2 className="text-lg font-black tracking-tight">
             {mode === 'setup' ? 'Create Admin Gate PIN' : 'Admin Console Gate'}
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             {mode === 'setup'
               ? "Protect the Sunshine's Library Administration Console with a SHA-256 PIN."
               : 'Enter your Admin Gate PIN or password to continue.'}
           </p>
           {source === 'env' && (
-            <span className="mt-2 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">
+            <span className="mt-2 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
               Managed by server environment
             </span>
           )}
@@ -284,12 +284,12 @@ export const AdminGateScreen: React.FC<AdminGateScreenProps> = ({
 
         {mode === 'loading' ? (
           <div className="py-8 flex justify-center">
-            <RefreshCw className="w-6 h-6 text-blue-400 animate-spin" />
+            <RefreshCw className="w-6 h-6 text-blue-700 animate-spin" />
           </div>
         ) : (
           <form onSubmit={mode === 'setup' ? handleSetup : handleVerify} className="space-y-4">
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showPin ? 'text' : 'password'}
                 value={pin}
@@ -299,12 +299,12 @@ export const AdminGateScreen: React.FC<AdminGateScreenProps> = ({
                 }}
                 placeholder={mode === 'setup' ? 'New Admin PIN (min 4 chars)' : 'Enter Admin PIN'}
                 autoFocus
-                className="w-full pl-10 pr-10 py-3 bg-slate-950 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-blue-500"
+                className="w-full pl-10 pr-10 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 outline-none focus:border-blue-500"
               />
               <button
                 type="button"
                 onClick={() => setShowPin((s) => !s)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-blue-700 cursor-pointer"
               >
                 {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -312,7 +312,7 @@ export const AdminGateScreen: React.FC<AdminGateScreenProps> = ({
 
             {mode === 'setup' && (
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showPin ? 'text' : 'password'}
                   value={confirmPin}
@@ -321,13 +321,13 @@ export const AdminGateScreen: React.FC<AdminGateScreenProps> = ({
                     setError('');
                   }}
                   placeholder="Confirm Admin PIN"
-                  className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-white/10 rounded-xl text-sm font-bold text-white outline-none focus:border-blue-500"
+                  className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 outline-none focus:border-blue-500"
                 />
               </div>
             )}
 
             {error && (
-              <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold text-center">
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-center">
                 {error}
               </div>
             )}
@@ -345,7 +345,7 @@ export const AdminGateScreen: React.FC<AdminGateScreenProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="mt-4 w-full py-2.5 text-xs font-bold text-slate-400 hover:text-white transition-colors cursor-pointer"
+          className="mt-4 w-full py-2.5 text-xs font-bold text-slate-600 hover:text-blue-700 transition-colors cursor-pointer"
         >
           Back to App
         </button>
@@ -381,12 +381,12 @@ export const GeneratedCodeLedger: React.FC<GeneratedCodeLedgerProps> = ({
   }, [entries, kind, filter, usedCodes]);
 
   return (
-    <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-4">
+    <div className="bg-white border border-slate-200 rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <Key className="w-4 h-4 text-blue-400" />
-          <h4 className="text-xs font-black uppercase tracking-wider text-white">{title}</h4>
-          <span className="text-[10px] font-bold text-slate-400">({filtered.length})</span>
+          <Key className="w-4 h-4 text-blue-700" />
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">{title}</h4>
+          <span className="text-[10px] font-bold text-slate-600">({filtered.length})</span>
         </div>
         <div className="flex gap-1">
           {(['ALL', 'ACTIVE', 'USED', 'EXPIRED'] as const).map((tab) => (
@@ -407,7 +407,7 @@ export const GeneratedCodeLedger: React.FC<GeneratedCodeLedgerProps> = ({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="py-6 text-center text-xs text-slate-500">
+        <div className="py-6 text-center text-xs text-slate-600">
           No generated codes yet.
         </div>
       ) : (
@@ -416,22 +416,22 @@ export const GeneratedCodeLedger: React.FC<GeneratedCodeLedgerProps> = ({
             const status = getCodeStatus(item, usedCodes);
             const badgeClass =
               status === 'ACTIVE'
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : status === 'USED'
-                ? 'bg-blue-500/20 text-blue-300 border-blue-500/30'
-                : 'bg-rose-500/20 text-rose-300 border-rose-500/30';
+                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200';
             return (
               <div
                 key={item.id}
-                className="p-3 bg-slate-950/70 border border-white/10 rounded-xl flex flex-wrap items-center justify-between gap-2"
+                className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-2"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-sm font-black text-white tracking-wider">
+                    <span className="font-mono text-sm font-black text-slate-900 tracking-wider">
                       {item.code}
                     </span>
                     {item.action === 'reject' && (
-                      <span className="px-2 py-0.5 rounded border text-[9px] font-black bg-rose-500/25 text-rose-300 border-rose-500/40">
+                      <span className="px-2 py-0.5 rounded border text-[9px] font-black bg-rose-500/25 text-rose-700 border-rose-200">
                         REJECT
                       </span>
                     )}
@@ -439,13 +439,13 @@ export const GeneratedCodeLedger: React.FC<GeneratedCodeLedgerProps> = ({
                       {status}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                    <span>Phone: <strong className="text-slate-200">{item.phone}</strong></span>
-                    <span>Amount: <strong className="text-emerald-300">ETB {item.amount.toLocaleString()}</strong></span>
+                  <div className="text-[10px] text-slate-600 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                    <span>Phone: <strong className="text-slate-800">{item.phone}</strong></span>
+                    <span>Amount: <strong className="text-emerald-700">ETB {item.amount.toLocaleString()}</strong></span>
                     {typeof item.taxAmount === 'number' && (
-                      <span>10% Tax: <strong className="text-amber-300">ETB {item.taxAmount.toLocaleString()}</strong></span>
+                      <span>10% Tax: <strong className="text-blue-700">ETB {item.taxAmount.toLocaleString()}</strong></span>
                     )}
-                    <span>Ref: <strong className="text-slate-200">{item.ref}</strong></span>
+                    <span>Ref: <strong className="text-slate-800">{item.ref}</strong></span>
                     <span>Exp: {formatExpiryDateTime(item.expiryUnix)} ({formatExpiryRemaining(item.expiryUnix)})</span>
                   </div>
                 </div>
@@ -720,15 +720,15 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
   return (
     <div className="space-y-4">
       {kind === 'withdrawal' && (
-        <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+        <div className="bg-white border border-blue-200 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Search className="w-4 h-4 text-amber-400" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-white">
+              <Search className="w-4 h-4 text-blue-700" />
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
                 Verify User Withdrawal Order Code (30 Min)
               </h3>
             </div>
-            <span className="text-[10px] font-bold text-amber-300">Auto-fills 10m Verify</span>
+            <span className="text-[10px] font-bold text-blue-700">Auto-fills 10m Verify</span>
           </div>
 
           <textarea
@@ -741,14 +741,14 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
             }}
             rows={2}
             placeholder="Paste user's W-... order code or full message from Customer Service chat"
-            className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-[11px] font-mono text-white outline-none focus:border-amber-500"
+            className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-mono text-slate-900 outline-none focus:border-blue-600"
           />
 
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => handleDecodeOrder()}
-              className="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase cursor-pointer"
+              className="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase cursor-pointer"
             >
               Decode & Verify Order Code
             </button>
@@ -759,7 +759,7 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                   setOrderInput('');
                   setDecodedOrder(null);
                 }}
-                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-xs font-bold cursor-pointer"
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-white/15 text-slate-700 text-xs font-bold cursor-pointer"
               >
                 Clear
               </button>
@@ -787,8 +787,8 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                 }`}
               >
                 {paidStatus.paid && (
-                  <div className="p-2.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200 flex items-center gap-1.5">
+                  <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-400/40 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5" />
                       ALREADY PAID — Do not send payment again
                     </span>
@@ -804,10 +804,10 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                   <span
                     className={`text-[10px] font-black uppercase tracking-wider ${
                       paidStatus.paid
-                        ? 'text-sky-300'
+                        ? 'text-blue-700'
                         : validNow
-                        ? 'text-emerald-300'
-                        : 'text-rose-300'
+                        ? 'text-emerald-700'
+                        : 'text-rose-700'
                     }`}
                   >
                     {paidStatus.paid
@@ -816,46 +816,46 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                       ? 'Valid Withdrawal Order'
                       : 'Order Expired (30 Min Limit)'}
                   </span>
-                  <span className="font-mono text-[11px] font-black text-white">
+                  <span className="font-mono text-[11px] font-black text-slate-900">
                     {paidStatus.paid ? 'PAID' : validNow ? `${formatCountdownMMSS(d.expiryUnix, tickMs)} left` : 'EXPIRED'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div>
-                    <span className="text-[9px] text-slate-400 uppercase block">Full Name</span>
-                    <span className="font-black text-white">{d.fullName || 'N/A'}</span>
+                    <span className="text-[9px] text-slate-600 uppercase block">Full Name</span>
+                    <span className="font-black text-slate-900">{d.fullName || 'N/A'}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 uppercase block">Phone</span>
-                    <span className="font-mono font-bold text-slate-200">{d.phone || 'N/A'}</span>
+                    <span className="text-[9px] text-slate-600 uppercase block">Phone</span>
+                    <span className="font-mono font-bold text-slate-800">{d.phone || 'N/A'}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 uppercase block">Bank</span>
-                    <span className="font-bold text-amber-300">{d.bankName || 'N/A'}</span>
+                    <span className="text-[9px] text-slate-600 uppercase block">Bank</span>
+                    <span className="font-bold text-blue-700">{d.bankName || 'N/A'}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 uppercase block">Order Ref</span>
-                    <span className="font-mono font-bold text-white">{d.ref}</span>
+                    <span className="text-[9px] text-slate-600 uppercase block">Order Ref</span>
+                    <span className="font-mono font-bold text-slate-900">{d.ref}</span>
                   </div>
-                  <div className="col-span-2 p-2.5 rounded-lg bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2">
+                  <div className="col-span-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
                     <div>
-                      <span className="text-[9px] text-slate-400 uppercase block">Account Number</span>
-                      <span className="font-mono text-sm font-black text-amber-300">{d.accountNumber || 'N/A'}</span>
+                      <span className="text-[9px] text-slate-600 uppercase block">Account Number</span>
+                      <span className="font-mono text-sm font-black text-blue-700">{d.accountNumber || 'N/A'}</span>
                     </div>
                     {d.accountNumber && <CopyChip text={d.accountNumber} label="Copy Account" />}
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 uppercase block">Gross Withdrawal</span>
-                    <span className="font-bold text-white">ETB {d.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="text-[9px] text-slate-600 uppercase block">Gross Withdrawal</span>
+                    <span className="font-bold text-slate-900">ETB {d.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 uppercase block">Fee ({d.wallet === 'INCOME' ? '10%' : '0%'})</span>
-                    <span className="font-bold text-rose-300">-ETB {d.feeAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="text-[9px] text-slate-600 uppercase block">Fee ({d.wallet === 'INCOME' ? '10%' : '0%'})</span>
+                    <span className="font-bold text-rose-700">-ETB {d.feeAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
-                  <div className="col-span-2 pt-1.5 border-t border-white/10 flex items-center justify-between">
-                    <span className="text-[10px] font-black text-slate-200 uppercase">Net Payout (After Fee)</span>
-                    <span className="font-mono text-sm font-black text-emerald-300">
+                  <div className="col-span-2 pt-1.5 border-t border-slate-200 flex items-center justify-between">
+                    <span className="text-[10px] font-black text-slate-800 uppercase">Net Payout (After Fee)</span>
+                    <span className="font-mono text-sm font-black text-emerald-700">
                       ETB {d.netAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -874,7 +874,7 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                             setError(err?.message || 'Failed to generate 10-min verify code.');
                           }
                         }}
-                        className="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Key className="w-3.5 h-3.5 shrink-0" />
                         {codeIssued ? 'Regenerate Verify Code' : 'Generate Verify Code'}
@@ -925,28 +925,28 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
           })()}
 
           {decodedOrder && !decodedOrder.data && (
-            <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
               {decodedOrder.reason || 'Invalid withdrawal order code.'}
             </div>
           )}
         </div>
       )}
 
-      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Key className={`w-4 h-4 ${kind === 'recharge' ? 'text-emerald-400' : 'text-amber-400'}`} />
-            <h3 className="text-sm font-black text-white">
+            <Key className={`w-4 h-4 ${kind === 'recharge' ? 'text-emerald-600' : 'text-blue-600'}`} />
+            <h3 className="text-sm font-black text-slate-900">
               {kind === 'recharge' ? 'Recharge Code Generator' : 'Withdrawal Verify Code Generator (10 Min)'}
             </h3>
           </div>
-          <span className="text-[10px] font-bold text-slate-400">
+          <span className="text-[10px] font-bold text-slate-600">
             {kind === 'withdrawal' ? '10-Min TTL' : 'SHA-256 + Base36'}
           </span>
         </div>
 
         <form onSubmit={handleGenerate} className="space-y-3">
-          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-950/90 border border-white/10 rounded-xl">
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-50 border border-slate-200 rounded-xl">
             <button
               type="button"
               onClick={() => setCodeAction('approve')}
@@ -954,8 +954,8 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                 codeAction === 'approve'
                   ? kind === 'recharge'
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-amber-600 text-white'
-                  : 'text-slate-400 hover:text-white'
+                    : 'bg-blue-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Approve Code
@@ -966,7 +966,7 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
               className={`py-2 rounded-lg text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
                 codeAction === 'reject'
                   ? 'bg-rose-600 text-white'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Reject Code
@@ -984,7 +984,7 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 {kind === 'recharge' ? 'Deposit Amount (ETB)' : 'Withdrawal Amount (ETB)'}
               </label>
               <input
@@ -993,23 +993,23 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="e.g. 1500"
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-blue-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Expiry Time
               </label>
               {kind === 'withdrawal' ? (
-                <div className="w-full px-3 py-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs font-black text-amber-300">
+                <div className="w-full px-3 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-xs font-black text-blue-700">
                   10 minutes (Fixed)
                 </div>
               ) : (
                 <select
                   value={expiryMinutes}
                   onChange={(e) => setExpiryMinutes(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-blue-500"
                 >
                   {EXPIRY_PRESETS.map((p) => (
                     <option key={p.minutes} value={p.minutes}>
@@ -1022,16 +1022,16 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
           </div>
 
           {kind === 'withdrawal' && numericAmount > 0 && (
-            <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between text-xs">
-              <span className="text-amber-200 font-bold">10% Fee / Net Payout</span>
-              <span className="font-black text-amber-300">
+            <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center justify-between text-xs">
+              <span className="text-blue-700 font-bold">10% Fee / Net Payout</span>
+              <span className="font-black text-blue-700">
                 -{taxPreview.toLocaleString()} / ETB {(numericAmount - taxPreview).toLocaleString()}
               </span>
             </div>
           )}
 
           <div>
-            <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+            <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
               {kind === 'recharge' ? 'Payment Reference / FT Code' : 'Withdrawal Order Ref'}
             </label>
             <input
@@ -1039,12 +1039,12 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
               value={ref}
               onChange={(e) => setRef(e.target.value.toUpperCase())}
               placeholder={kind === 'recharge' ? 'e.g. FT2612345678' : 'e.g. WD1234AB9Z'}
-              className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-mono font-bold text-white outline-none focus:border-blue-500"
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 outline-none focus:border-blue-500"
             />
           </div>
 
           {error && (
-            <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
               {error}
             </div>
           )}
@@ -1077,23 +1077,23 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
           const isBusy = markingPaidRef === normalizePaymentRef(latestCode.ref);
           return (
             <div
-              className={`mt-4 p-3.5 rounded-xl bg-slate-950/70 border space-y-3 ${
-                isReject ? 'border-rose-500/40' : 'border-emerald-500/30'
+              className={`mt-4 p-3.5 rounded-xl bg-slate-50 border space-y-3 ${
+                isReject ? 'border-rose-300' : 'border-emerald-300'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div
                     className={`text-[10px] font-black uppercase tracking-wider ${
-                      isReject ? 'text-rose-300' : 'text-emerald-300'
+                      isReject ? 'text-rose-700' : 'text-emerald-700'
                     }`}
                   >
                     {isReject ? 'Reject Code Ready' : 'Signed Code Ready'}
                   </div>
-                  <div className="font-mono text-lg font-black text-white tracking-widest mt-0.5">
+                  <div className="font-mono text-lg font-black text-slate-900 tracking-widest mt-0.5">
                     {latestCode.code}
                   </div>
-                  <div className="text-[10px] text-slate-300 mt-0.5">
+                  <div className="text-[10px] text-slate-700 mt-0.5">
                     {latestCode.phone} • ETB {latestCode.amount.toLocaleString()} • {formatExpiryRemaining(latestCode.expiryUnix)}
                   </div>
                 </div>
@@ -1102,7 +1102,7 @@ export const AmountCodeGeneratorCard: React.FC<AmountCodeGeneratorCardProps> = (
 
               {kind === 'withdrawal' && !isReject && (
                 paidStatus.paid ? (
-                  <div className="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-black uppercase flex items-center justify-center gap-1.5">
+                  <div className="w-full py-2 rounded-xl bg-emerald-50 border border-emerald-500/35 text-emerald-700 text-[11px] font-black uppercase flex items-center justify-center gap-1.5">
                     <Check className="w-4 h-4" />
                     Paid — Payment Recorded
                   </div>
@@ -1269,10 +1269,10 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
 
   return (
     <div className="space-y-4">
-      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4">
         <div className="flex items-center gap-2 mb-3">
           <Gift className="w-4 h-4 text-pink-400" />
-          <h3 className="text-sm font-black text-white">Issue Gift Code</h3>
+          <h3 className="text-sm font-black text-slate-900">Issue Gift Code</h3>
         </div>
         <form onSubmit={handleCreate} className="space-y-3">
           <AdminPhonePicker
@@ -1287,7 +1287,7 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Custom Code (optional)
               </label>
               <input
@@ -1295,11 +1295,11 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
                 value={customCode}
                 onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
                 placeholder="Auto-generate"
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-mono font-bold text-white outline-none focus:border-pink-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 outline-none focus:border-pink-500"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Reward (ETB)
               </label>
               <input
@@ -1307,17 +1307,17 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
                 min="1"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-pink-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-pink-500"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Expiry
               </label>
               <select
                 value={expiryMinutes}
                 onChange={(e) => setExpiryMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-pink-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-pink-500"
               >
                 {EXPIRY_PRESETS.map((p) => (
                   <option key={p.minutes} value={p.minutes}>
@@ -1331,7 +1331,7 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {!phone.trim() && (
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                   Max Uses
                 </label>
                 <input
@@ -1339,12 +1339,12 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
                   min="1"
                   value={maxUses}
                   onChange={(e) => setMaxUses(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-pink-500"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-pink-500"
                 />
               </div>
             )}
             <div className={!phone.trim() ? '' : 'sm:col-span-2'}>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Note (optional)
               </label>
               <input
@@ -1352,29 +1352,29 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g. Loyalty bonus"
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-pink-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 outline-none focus:border-pink-500"
               />
             </div>
           </div>
 
-          {err && <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">{err}</div>}
-          {msg && <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">{msg}</div>}
+          {err && <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{err}</div>}
+          {msg && <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">{msg}</div>}
 
           <button
             type="submit"
-            className="w-full py-2.5 bg-pink-600 hover:bg-pink-500 rounded-xl text-xs font-black text-white cursor-pointer transition-colors"
+            className="w-full py-2.5 bg-pink-600 hover:bg-pink-500 rounded-xl text-xs font-black text-slate-900 cursor-pointer transition-colors"
           >
             Create & Sync Gift Code
           </button>
         </form>
       </div>
 
-      <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-4">
-        <h4 className="text-xs font-black uppercase tracking-wider text-white mb-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4">
+        <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 mb-3">
           Issued Gift Codes ({codes.length})
         </h4>
         {codes.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-500">No gift codes issued yet.</div>
+          <div className="py-6 text-center text-xs text-slate-600">No gift codes issued yet.</div>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {codes.map((gc) => {
@@ -1383,26 +1383,26 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
               return (
                 <div
                   key={gc.id}
-                  className="p-3 bg-slate-950/70 border border-white/10 rounded-xl flex flex-wrap items-center justify-between gap-2"
+                  className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-black text-white">{gc.code}</span>
+                      <span className="font-mono text-sm font-black text-slate-900">{gc.code}</span>
                       <span
                         className={`px-2 py-0.5 rounded text-[9px] font-black ${
                           status === 'ACTIVE'
-                            ? 'bg-emerald-500/20 text-emerald-300'
+                            ? 'bg-emerald-50 text-emerald-700'
                             : status === 'USED'
-                            ? 'bg-blue-500/20 text-blue-300'
-                            : 'bg-rose-500/20 text-rose-300'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-rose-50 text-rose-700'
                         }`}
                       >
                         {status}
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-1 flex flex-wrap gap-x-3">
-                      <span>ETB <strong className="text-emerald-300">{gc.amount}</strong></span>
-                      <span>Bound: <strong className="text-slate-200">{gc.boundPhone || 'Any user'}</strong></span>
+                    <div className="text-[10px] text-slate-600 mt-1 flex flex-wrap gap-x-3">
+                      <span>ETB <strong className="text-emerald-700">{gc.amount}</strong></span>
+                      <span>Bound: <strong className="text-slate-800">{gc.boundPhone || 'Any user'}</strong></span>
                       <span>Uses: {gc.usedCount}/{gc.maxUses}</span>
                       <span>{formatExpiryRemaining(gc.expiryUnix)}</span>
                     </div>
@@ -1412,7 +1412,7 @@ export const GiftCodesDesk: React.FC<GiftCodesDeskProps> = ({ users, transaction
                     <button
                       type="button"
                       onClick={() => handleDelete(gc)}
-                      className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-50 text-rose-700 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1493,12 +1493,12 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
 
   return (
     <div className="space-y-4">
-      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4">
         <div className="flex items-center gap-2 mb-3">
           <Unlock className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-black text-white">Unlock & Order Completion Codes</h3>
+          <h3 className="text-sm font-black text-slate-900">Unlock & Order Completion Codes</h3>
         </div>
-        <p className="text-[11px] text-slate-400 mb-3">
+        <p className="text-[11px] text-slate-600 mb-3">
           Strict phone pre-binding is enforced — codes work only for the bound phone number across any device.
         </p>
 
@@ -1515,8 +1515,8 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
                 onClick={() => setPrefix(item.id)}
                 className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
                   prefix === item.id
-                    ? 'bg-cyan-600/25 border-cyan-500 text-cyan-200'
-                    : 'bg-slate-950 border-white/10 text-slate-400 hover:bg-white/5'
+                    ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 {item.label}
@@ -1535,13 +1535,13 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Expiry Time
               </label>
               <select
                 value={expiryMinutes}
                 onChange={(e) => setExpiryMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-cyan-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-cyan-500"
               >
                 {EXPIRY_PRESETS.map((p) => (
                   <option key={p.minutes} value={p.minutes}>
@@ -1553,7 +1553,7 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
 
             {prefix === 'ORD' && (
               <div>
-                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                   Order Stage / Action
                 </label>
                 <div className="flex items-center gap-2">
@@ -1563,9 +1563,9 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
                     value={orderNumber}
                     onChange={(e) => setOrderNumber(e.target.value)}
                     placeholder="Order #"
-                    className="flex-1 px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white disabled:opacity-40 outline-none focus:border-cyan-500"
+                    className="flex-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 disabled:opacity-40 outline-none focus:border-cyan-500"
                   />
-                  <label className="flex items-center gap-1.5 text-[10px] font-bold text-amber-300 whitespace-nowrap cursor-pointer">
+                  <label className="flex items-center gap-1.5 text-[10px] font-bold text-blue-700 whitespace-nowrap cursor-pointer">
                     <input
                       type="checkbox"
                       checked={resetCycle}
@@ -1578,7 +1578,7 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
             )}
           </div>
 
-          {err && <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">{err}</div>}
+          {err && <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{err}</div>}
 
           <button
             type="submit"
@@ -1594,22 +1594,22 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
               <div className="text-[10px] font-black uppercase text-cyan-300">
                 {latest.prefix} Code Ready ({latest.extraParam})
               </div>
-              <div className="font-mono text-base font-black text-white tracking-wider mt-0.5">
+              <div className="font-mono text-base font-black text-slate-900 tracking-wider mt-0.5">
                 {latest.code}
               </div>
-              <div className="text-[10px] text-slate-300">Bound to {latest.phone} • {formatExpiryRemaining(latest.expiryUnix)}</div>
+              <div className="text-[10px] text-slate-700">Bound to {latest.phone} • {formatExpiryRemaining(latest.expiryUnix)}</div>
             </div>
             <CopyChip text={latest.code} label="Copy" />
           </div>
         )}
       </div>
 
-      <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-4">
-        <h4 className="text-xs font-black uppercase tracking-wider text-white mb-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4">
+        <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 mb-3">
           Active & Used Unlock Codes ({visibleCodes.length})
         </h4>
         {visibleCodes.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-500">No unlock codes generated yet.</div>
+          <div className="py-6 text-center text-xs text-slate-600">No unlock codes generated yet.</div>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {visibleCodes.map((c) => {
@@ -1617,24 +1617,24 @@ export const UnlockOrderCodesDesk: React.FC<UnlockOrderCodesDeskProps> = ({ user
               return (
                 <div
                   key={c.id}
-                  className="p-3 bg-slate-950/70 border border-white/10 rounded-xl flex flex-wrap items-center justify-between gap-2"
+                  className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-2"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-black text-white">{c.code}</span>
+                      <span className="font-mono text-xs font-black text-slate-900">{c.code}</span>
                       <span
                         className={`px-2 py-0.5 rounded text-[9px] font-black ${
                           status === 'ACTIVE'
-                            ? 'bg-emerald-500/20 text-emerald-300'
+                            ? 'bg-emerald-50 text-emerald-700'
                             : status === 'USED'
-                            ? 'bg-blue-500/20 text-blue-300'
-                            : 'bg-rose-500/20 text-rose-300'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-rose-50 text-rose-700'
                         }`}
                       >
                         {status}
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-1">
+                    <div className="text-[10px] text-slate-600 mt-1">
                       {c.phone} • {c.extraParam} • {formatExpiryRemaining(c.expiryUnix)}
                     </div>
                   </div>
@@ -1749,10 +1749,10 @@ export const WhiteScreenLockoutDesk: React.FC<WhiteScreenLockoutDeskProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="bg-slate-900/80 border border-rose-500/20 rounded-2xl p-4">
+      <div className="bg-white border border-rose-200 rounded-2xl p-4">
         <div className="flex items-center gap-2 mb-3">
-          <AlertTriangle className="w-4 h-4 text-rose-400" />
-          <h3 className="text-sm font-black text-white">White-Screen Lockout Tool (WS)</h3>
+          <AlertTriangle className="w-4 h-4 text-rose-700" />
+          <h3 className="text-sm font-black text-slate-900">White-Screen Lockout Tool (WS)</h3>
         </div>
         <form onSubmit={handleGenerateWsCode} className="space-y-3">
           <AdminPhonePicker
@@ -1765,24 +1765,24 @@ export const WhiteScreenLockoutDesk: React.FC<WhiteScreenLockoutDeskProps> = ({
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Lockout Reason (optional)
               </label>
               <input
                 type="text"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs text-white outline-none focus:border-rose-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 outline-none focus:border-rose-500"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-slate-600 mb-1.5">
                 Expiration
               </label>
               <select
                 value={expiryMinutes}
                 onChange={(e) => setExpiryMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-rose-500"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-rose-500"
               >
                 {EXPIRY_PRESETS.map((p) => (
                   <option key={p.minutes} value={p.minutes}>
@@ -1792,7 +1792,7 @@ export const WhiteScreenLockoutDesk: React.FC<WhiteScreenLockoutDeskProps> = ({
               </select>
             </div>
           </div>
-          {err && <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold">{err}</div>}
+          {err && <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{err}</div>}
           <button
             type="submit"
             className="w-full py-2.5 bg-rose-600 hover:bg-rose-500 rounded-xl text-xs font-black text-white cursor-pointer"
@@ -1802,28 +1802,28 @@ export const WhiteScreenLockoutDesk: React.FC<WhiteScreenLockoutDeskProps> = ({
         </form>
 
         {latest && (
-          <div className="mt-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between gap-2">
+          <div className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] font-black uppercase text-rose-300">WS Code Ready</div>
-              <div className="font-mono text-base font-black text-white">{latest.code}</div>
-              <div className="text-[10px] text-slate-300">{latest.phone} • {formatExpiryRemaining(latest.expiryUnix)}</div>
+              <div className="text-[10px] font-black uppercase text-rose-700">WS Code Ready</div>
+              <div className="font-mono text-base font-black text-slate-900">{latest.code}</div>
+              <div className="text-[10px] text-slate-700">{latest.phone} • {formatExpiryRemaining(latest.expiryUnix)}</div>
             </div>
             <CopyChip text={latest.code} label="Copy" />
           </div>
         )}
       </div>
 
-      <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2 mb-3">
-          <h4 className="text-xs font-black uppercase tracking-wider text-white">Direct Lock / Restore</h4>
+          <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">Direct Lock / Restore</h4>
           <div className="relative w-44">
-            <Search className="w-3 h-3 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3 h-3 text-slate-600 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search user..."
-              className="w-full pl-7 pr-2 py-1.5 bg-slate-950 border border-white/10 rounded-lg text-[11px] text-white outline-none"
+              className="w-full pl-7 pr-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-900 outline-none"
             />
           </div>
         </div>
@@ -1832,27 +1832,27 @@ export const WhiteScreenLockoutDesk: React.FC<WhiteScreenLockoutDeskProps> = ({
             const exempt = isAdminExemptPhone(u.phone || u.id);
             const locked = Boolean(u.whiteScreenLocked);
             return (
-              <div key={u.id} className="p-3 bg-slate-950/70 border border-white/10 rounded-xl flex items-center justify-between gap-2">
+              <div key={u.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-white flex items-center gap-2">
+                  <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
                     <span className="truncate">{u.phone || u.id}</span>
                     {exempt && (
-                      <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[9px] font-black">
+                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-black">
                         ADMIN EXEMPT
                       </span>
                     )}
                     {locked && !exempt && (
-                      <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-black">
+                      <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 text-[9px] font-black">
                         LOCKED
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate">
+                  <div className="text-[10px] text-slate-600 truncate">
                     {u.name || 'User'} {u.lockoutReason ? `• ${u.lockoutReason}` : ''}
                   </div>
                 </div>
                 {exempt ? (
-                  <span className="text-[10px] font-bold text-slate-500">Protected</span>
+                  <span className="text-[10px] font-bold text-slate-600">Protected</span>
                 ) : locked ? (
                   <button
                     type="button"
@@ -1961,13 +1961,13 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-blue-400" />
-            <h3 className="text-sm font-black text-white">Rechargeable Bank Accounts &amp; Pricing Config</h3>
+            <Building2 className="w-4 h-4 text-blue-700" />
+            <h3 className="text-sm font-black text-slate-900">Rechargeable Bank Accounts &amp; Pricing Config</h3>
           </div>
-          {savedMsg && <span className="text-[11px] font-bold text-emerald-300">{savedMsg}</span>}
+          {savedMsg && <span className="text-[11px] font-bold text-emerald-700">{savedMsg}</span>}
         </div>
 
         <form onSubmit={addAccount} className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-4">
@@ -1976,21 +1976,21 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
             value={bankName}
             onChange={(e) => setBankName(e.target.value)}
             placeholder="Bank / Wallet name"
-            className="px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs text-white outline-none"
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 outline-none"
           />
           <input
             type="text"
             value={accountName}
             onChange={(e) => setAccountName(e.target.value)}
             placeholder="Holder name"
-            className="px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs text-white outline-none"
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 outline-none"
           />
           <input
             type="text"
             value={accountNumber}
             onChange={(e) => setAccountNumber(e.target.value)}
             placeholder="Account number"
-            className="px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs font-mono text-white outline-none"
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none"
           />
           <button
             type="submit"
@@ -2017,20 +2017,20 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
 
         <div className="space-y-2 mb-5">
           {config.receivingAccounts.length === 0 ? (
-            <div className="p-3 bg-slate-950/60 rounded-xl text-[11px] text-slate-500 text-center">
+            <div className="p-3 bg-slate-50 rounded-xl text-[11px] text-slate-600 text-center">
               No rechargeable bank account added. Users will see &ldquo;Received account from customer support.&rdquo; with both Customer Support links in the Recharge Center.
             </div>
           ) : (
             config.receivingAccounts.map((acc) => (
-              <div key={acc.id} className="p-3 bg-slate-950/70 border border-white/10 rounded-xl flex items-center justify-between gap-2">
+              <div key={acc.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-bold text-white">{acc.bankName} — {acc.accountName}</div>
-                  <div className="text-[11px] font-mono text-blue-300">{acc.accountNumber}</div>
+                  <div className="text-xs font-bold text-slate-900">{acc.bankName} — {acc.accountName}</div>
+                  <div className="text-[11px] font-mono text-blue-700">{acc.accountNumber}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => removeAccount(acc.id)}
-                  className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 cursor-pointer"
+                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-50 text-rose-700 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -2039,9 +2039,9 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-slate-200">
           <div>
-            <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+            <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
               Scaling Multiplier
             </label>
             <input
@@ -2050,22 +2050,22 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
               min="0.1"
               value={config.scalingMultiplier}
               onChange={(e) => setConfig({ ...config, scalingMultiplier: Number(e.target.value) || 1 })}
-              className="w-full px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+            <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
               Branding Name
             </label>
             <input
               type="text"
               value={config.brandName}
               onChange={(e) => setConfig({ ...config, brandName: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+            <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
               Logo URL (optional)
             </label>
             <input
@@ -2073,11 +2073,11 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
               value={config.brandLogoUrl || ''}
               onChange={(e) => setConfig({ ...config, brandLogoUrl: e.target.value })}
               placeholder="https://..."
-              className="w-full px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs text-white"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900"
             />
           </div>
           <div>
-            <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
+            <label className="block text-[10px] font-black uppercase text-slate-600 mb-1">
               Monogram
             </label>
             <input
@@ -2085,55 +2085,55 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
               maxLength={3}
               value={config.brandMonogram || 'SL'}
               onChange={(e) => setConfig({ ...config, brandMonogram: e.target.value.toUpperCase() })}
-              className="w-full px-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-xs font-bold text-white"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
             />
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-white/10 space-y-2.5">
-          <div className="text-[10px] font-black uppercase text-slate-400">
+        <div className="mt-4 pt-3 border-t border-slate-200 space-y-2.5">
+          <div className="text-[10px] font-black uppercase text-slate-600">
             Support &amp; Community Telegram Links
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
-              <label className="block text-[10px] text-slate-400 mb-1">Telegram Support 1</label>
+              <label className="block text-[10px] text-slate-600 mb-1">Telegram Support 1</label>
               <input
                 type="text"
                 value={config.telegramSupport1Url || ''}
                 onChange={(e) => setConfig({ ...config, telegramSupport1Url: e.target.value })}
                 placeholder="https://t.me/..."
-                className="w-full px-2.5 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white"
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900"
               />
             </div>
             <div>
-              <label className="block text-[10px] text-slate-400 mb-1">Telegram Support 2</label>
+              <label className="block text-[10px] text-slate-600 mb-1">Telegram Support 2</label>
               <input
                 type="text"
                 value={config.telegramSupport2Url || ''}
                 onChange={(e) => setConfig({ ...config, telegramSupport2Url: e.target.value })}
                 placeholder="https://t.me/..."
-                className="w-full px-2.5 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white"
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900"
               />
             </div>
             <div>
-              <label className="block text-[10px] text-slate-400 mb-1">Telegram Channel</label>
+              <label className="block text-[10px] text-slate-600 mb-1">Telegram Channel</label>
               <input
                 type="text"
                 value={config.telegramChannelUrl || ''}
                 onChange={(e) => setConfig({ ...config, telegramChannelUrl: e.target.value })}
                 placeholder="https://t.me/..."
-                className="w-full px-2.5 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white"
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900"
               />
             </div>
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-white/10">
-          <div className="text-[10px] font-black uppercase text-slate-400 mb-2">Product / Order Costs (ETB)</div>
+        <div className="mt-4 pt-3 border-t border-slate-200">
+          <div className="text-[10px] font-black uppercase text-slate-600 mb-2">Product / Order Costs (ETB)</div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {Object.entries(config.productOrderCosts).map(([key, val]) => (
               <div key={key}>
-                <label className="block text-[10px] text-slate-400 mb-0.5">{key}</label>
+                <label className="block text-[10px] text-slate-600 mb-0.5">{key}</label>
                 <input
                   type="number"
                   min="0"
@@ -2144,7 +2144,7 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
                       productOrderCosts: { ...config.productOrderCosts, [key]: Math.max(0, Number(e.target.value) || 0) },
                     })
                   }
-                  className="w-full px-2.5 py-1.5 bg-slate-950 border border-white/10 rounded-lg text-xs font-bold text-white"
+                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-900"
                 />
               </div>
             ))}
@@ -2183,27 +2183,27 @@ export const AuditLedgerDesk: React.FC = () => {
   }, [logs, search]);
 
   return (
-    <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4">
+    <div className="bg-white border border-slate-200 rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-violet-400" />
-          <h3 className="text-sm font-black text-white">Audit Ledger ({filtered.length})</h3>
+          <h3 className="text-sm font-black text-slate-900">Audit Ledger ({filtered.length})</h3>
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-600 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter phone / action..."
-              className="pl-8 pr-3 py-1.5 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none"
+              className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 outline-none"
             />
           </div>
           <button
             type="button"
             onClick={() => setLogs(getAuditLogs())}
-            className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-slate-300 cursor-pointer"
+            className="p-1.5 bg-slate-100 hover:bg-slate-100 rounded-lg text-slate-700 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
@@ -2211,22 +2211,22 @@ export const AuditLedgerDesk: React.FC = () => {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-500">No audit entries recorded yet.</div>
+        <div className="py-8 text-center text-xs text-slate-600">No audit entries recorded yet.</div>
       ) : (
         <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
           {filtered.map((entry) => (
-            <div key={entry.id} className="p-3 bg-slate-950/70 border border-white/10 rounded-xl">
+            <div key={entry.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 text-[9px] font-black uppercase">
                   {entry.actionType}
                 </span>
-                <span className="text-[10px] text-slate-500">
+                <span className="text-[10px] text-slate-600">
                   {new Date(entry.timestamp).toLocaleString()}
                 </span>
               </div>
-              <div className="text-xs text-slate-200 mt-1">{entry.description}</div>
+              <div className="text-xs text-slate-800 mt-1">{entry.description}</div>
               {(entry.phone || entry.userId) && (
-                <div className="text-[10px] text-slate-400 mt-1">
+                <div className="text-[10px] text-slate-600 mt-1">
                   {entry.phone ? `Phone: ${entry.phone}` : ''}
                   {entry.phone && entry.userId ? ' • ' : ''}
                   {entry.userId ? `User ID: ${entry.userId}` : ''}
@@ -2396,43 +2396,43 @@ export const UserQuickControlsModal: React.FC<UserQuickControlsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[120] bg-black/75 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-slate-900 border border-white/15 rounded-3xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-md bg-white border border-slate-300 rounded-3xl p-5 shadow-md max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <UserCog className="w-5 h-5 text-blue-400" />
+            <UserCog className="w-5 h-5 text-blue-700" />
             <div>
-              <h3 className="text-sm font-black text-white">Manage User</h3>
-              <div className="text-[11px] text-slate-400">{user.phone || user.id}</div>
+              <h3 className="text-sm font-black text-slate-900">Manage User</h3>
+              <div className="text-[11px] text-slate-600">{user.phone || user.id}</div>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-100 text-slate-700 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {feedback && (
-          <div className="mb-3 p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+          <div className="mb-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
             {feedback}
           </div>
         )}
 
         <div className="space-y-3">
           {/* Wallet balance */}
-          <div className="p-3 bg-slate-950/70 border border-white/10 rounded-xl">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300 mb-2">
-              <span className="flex items-center gap-1"><DollarSign className="w-3.5 h-3.5 text-emerald-400" /> Wallet Balance</span>
-              <span className="text-emerald-300">ETB {Number(user.balance || 0).toLocaleString()}</span>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-2">
+              <span className="flex items-center gap-1"><DollarSign className="w-3.5 h-3.5 text-emerald-700" /> Wallet Balance</span>
+              <span className="text-emerald-700">ETB {Number(user.balance || 0).toLocaleString()}</span>
             </div>
             <div className="flex gap-2">
               <input
                 type="number"
                 value={balanceDelta}
                 onChange={(e) => setBalanceDelta(e.target.value)}
-                className="flex-1 px-2.5 py-2 bg-slate-900 border border-white/10 rounded-lg text-xs text-white"
+                className="flex-1 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900"
               />
               <button type="button" onClick={() => adjustBalance(1)} className="px-3 py-2 bg-emerald-600 rounded-lg text-xs font-black text-white cursor-pointer">+</button>
               <button type="button" onClick={() => adjustBalance(-1)} className="px-3 py-2 bg-rose-600 rounded-lg text-xs font-black text-white cursor-pointer">−</button>
@@ -2440,51 +2440,51 @@ export const UserQuickControlsModal: React.FC<UserQuickControlsModalProps> = ({
           </div>
 
           {/* Invited count */}
-          <div className="p-3 bg-slate-950/70 border border-white/10 rounded-xl">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300 mb-2">
-              <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5 text-blue-400" /> Invited Count</span>
-              <span className="text-blue-300">{Number(user.invitedCount || 0)}</span>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-2">
+              <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5 text-blue-700" /> Invited Count</span>
+              <span className="text-blue-700">{Number(user.invitedCount || 0)}</span>
             </div>
             <div className="flex gap-2">
               <input
                 type="number"
                 value={inviteDelta}
                 onChange={(e) => setInviteDelta(e.target.value)}
-                className="flex-1 px-2.5 py-2 bg-slate-900 border border-white/10 rounded-lg text-xs text-white"
+                className="flex-1 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900"
               />
               <button type="button" onClick={() => adjustInvites(1)} className="px-3 py-2 bg-blue-600 rounded-lg text-xs font-black text-white cursor-pointer">+</button>
-              <button type="button" onClick={() => adjustInvites(-1)} className="px-3 py-2 bg-slate-700 rounded-lg text-xs font-black text-white cursor-pointer">−</button>
+              <button type="button" onClick={() => adjustInvites(-1)} className="px-3 py-2 bg-slate-200 rounded-lg text-xs font-black text-slate-900 cursor-pointer">−</button>
             </div>
           </div>
 
           {/* Locked invite amount */}
-          <div className="p-3 bg-slate-950/70 border border-white/10 rounded-xl">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300 mb-2">
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-2">
               <span>Locked Invite Amount</span>
-              <span className="text-amber-300">ETB {Number(user.lockedInviteAmount || 0).toLocaleString()}</span>
+              <span className="text-blue-700">ETB {Number(user.lockedInviteAmount || 0).toLocaleString()}</span>
             </div>
             <div className="flex gap-2">
               <input
                 type="number"
                 value={lockedDelta}
                 onChange={(e) => setLockedDelta(e.target.value)}
-                className="flex-1 px-2.5 py-2 bg-slate-900 border border-white/10 rounded-lg text-xs text-white"
+                className="flex-1 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900"
               />
               <button type="button" onClick={() => adjustLocked(1)} className="px-3 py-2 bg-amber-600 rounded-lg text-xs font-black text-white cursor-pointer">+</button>
-              <button type="button" onClick={() => adjustLocked(-1)} className="px-3 py-2 bg-slate-700 rounded-lg text-xs font-black text-white cursor-pointer">−</button>
+              <button type="button" onClick={() => adjustLocked(-1)} className="px-3 py-2 bg-slate-200 rounded-lg text-xs font-black text-slate-900 cursor-pointer">−</button>
             </div>
           </div>
 
           {/* Order stage */}
-          <div className="p-3 bg-slate-950/70 border border-white/10 rounded-xl">
-            <div className="text-[11px] font-bold text-slate-300 mb-2">Order Stage</div>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+            <div className="text-[11px] font-bold text-slate-700 mb-2">Order Stage</div>
             <div className="flex gap-2">
               <input
                 type="number"
                 min="0"
                 value={orderStage}
                 onChange={(e) => setOrderStage(e.target.value)}
-                className="flex-1 px-2.5 py-2 bg-slate-900 border border-white/10 rounded-lg text-xs text-white"
+                className="flex-1 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900"
               />
               <button type="button" onClick={saveOrderStage} className="px-3 py-2 bg-cyan-600 rounded-lg text-xs font-black text-white cursor-pointer">
                 Set Stage
@@ -2493,15 +2493,15 @@ export const UserQuickControlsModal: React.FC<UserQuickControlsModalProps> = ({
           </div>
 
           {/* Change Password */}
-          <div className="p-3 bg-slate-950/70 border border-white/10 rounded-xl">
-            <div className="text-[11px] font-bold text-slate-300 mb-2">Change Password</div>
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+            <div className="text-[11px] font-bold text-slate-700 mb-2">Change Password</div>
             <div className="flex gap-2">
               <input
                 type="text"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="New password"
-                className="flex-1 px-2.5 py-2 bg-slate-900 border border-white/10 rounded-lg text-xs text-white"
+                className="flex-1 px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900"
               />
               <button type="button" onClick={savePassword} className="px-3 py-2 bg-indigo-600 rounded-lg text-xs font-black text-white cursor-pointer">
                 Update
@@ -2513,7 +2513,7 @@ export const UserQuickControlsModal: React.FC<UserQuickControlsModalProps> = ({
             <button
               type="button"
               onClick={handleDeleteUser}
-              className="w-full py-2.5 bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 rounded-xl text-xs font-black text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 bg-rose-600/20 hover:bg-rose-600/30 border border-rose-200 rounded-xl text-xs font-black text-rose-700 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Delete User Account

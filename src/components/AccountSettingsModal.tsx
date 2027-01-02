@@ -576,7 +576,10 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4">
+    <div className={cn(
+      "fixed inset-0 z-[100] flex justify-center",
+      view === 'ADMIN' ? "items-stretch p-0" : "items-end sm:items-center p-4"
+    )}>
       <motion.div 
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -591,8 +594,10 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 25, stiffness: 300 }}
         className={cn(
-          "relative w-full max-w-md rounded-t-[32px] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh]",
-          view === 'ADMIN' ? 'bg-[#0A0F1E]' : 'bg-gray-50'
+          "relative w-full overflow-hidden flex flex-col",
+          view === 'ADMIN'
+            ? "h-full max-w-none max-h-none rounded-none shadow-none bg-[#F4F7FB]"
+            : "max-w-md rounded-t-[32px] sm:rounded-3xl shadow-2xl max-h-[85vh] bg-gray-50"
         )}
       >
         {view !== 'ADMIN' && (
@@ -615,7 +620,10 @@ export function AccountSettingsModal({ onClose, t, initialView, onInstallApp, on
           </div>
         )}
 
-        <div className="overflow-y-auto flex-shrink flex-grow min-h-0">
+        <div className={cn(
+          "flex-grow min-h-0",
+          view === 'ADMIN' ? "overflow-hidden flex flex-col" : "overflow-y-auto flex-shrink"
+        )}>
           {renderContent()}
           {view !== 'ADMIN' && <div className="h-6" />}
         </div>

@@ -99,9 +99,9 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
   const [userFilter, setUserFilter] = useState<UserFilter>('ALL');
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [recharges, setRecharges] = useState<any[]>([]);
-  const [rechargeFilter, setRechargeFilter] = useState<'pending' | 'approved' | 'rejected'>('pending');
+  const [rechargeFilter, setRechargeFilter] = useState<'pending' | 'code' | 'approved' | 'rejected'>('pending');
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
-  const [withdrawalFilter, setWithdrawalFilter] = useState<'pending' | 'approved' | 'rejected'>('pending');
+  const [withdrawalFilter, setWithdrawalFilter] = useState<'pending' | 'code' | 'approved' | 'rejected'>('pending');
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1027,6 +1027,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
       });
       syncAuditLog(audit).catch(() => {});
       setAutoSignedBanner({ code: entry.code, phone: displayPhone, kind: 'recharge' });
+      setRechargeFilter('code');
       try { navigator.clipboard.writeText(entry.code); } catch {}
       setSuccessToast(`Auto-signed & copied: ${entry.code}`);
       setTimeout(() => setSuccessToast(null), 3500);
@@ -1073,6 +1074,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
       });
       syncAuditLog(audit).catch(() => {});
       setAutoSignedBanner({ code: entry.code, phone: displayPhone, kind: 'withdrawal' });
+      setWithdrawalFilter('code');
       try { navigator.clipboard.writeText(entry.code); } catch {}
       setSuccessToast(`Auto-signed 10-min code & copied: ${entry.code}`);
       setTimeout(() => setSuccessToast(null), 3500);
@@ -1539,9 +1541,9 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
   }).length;
 
   const stats = [
-    { label: 'Total Users', value: users.length || 38, color: 'text-white' },
-    { label: 'Admins', value: adminCount, color: 'text-amber-500' },
-    { label: 'Regular Users', value: users.length ? regularCount : 36, color: 'text-blue-400' }
+    { label: 'Total Users', value: users.length || 38, color: 'text-slate-900' },
+    { label: 'Admins', value: adminCount, color: 'text-blue-600' },
+    { label: 'Regular Users', value: users.length ? regularCount : 36, color: 'text-indigo-600' }
   ];
 
   const handleDistributeSalaries = async () => {
@@ -1612,59 +1614,51 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
   });
 
   return (
-    <div className="h-[90vh] sm:h-[80vh] bg-[#0A0F1E] text-white p-6 pb-24 rounded-t-[32px] sm:rounded-3xl relative overflow-y-auto font-sans no-scrollbar">
-      {/* Background Glow */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/10 blur-[120px] rounded-full pointer-events-none" />
-      <div className="absolute top-20 right-[-10%] w-[30%] h-[30%] bg-amber-600/10 blur-[100px] rounded-full pointer-events-none" />
-
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8 relative z-10">
-        <button 
-          onClick={onBack}
-          className="w-10 h-10 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
-        >
-          <ArrowLeft size={18} className="text-gray-400" />
-        </button>
-
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 bg-gradient-to-tr from-amber-500/20 to-amber-500/5 border border-amber-500/20 rounded-[18px] flex items-center justify-center relative shadow-[0_0_20px_rgba(245,158,11,0.1)]">
-            <div className="absolute inset-[15%] rounded-lg bg-amber-500/10 blur-sm" />
-            <Shield size={22} className="text-amber-500 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
-          </div>
-          <div>
-            <h1 className="text-lg font-black italic tracking-tighter leading-none uppercase">Admin Console</h1>
-            <p className="text-[8px] font-black tracking-[0.2em] text-gray-500 uppercase mt-0.5">System Oversight</p>
+    <div className="w-full h-full min-h-[100dvh] bg-[#F4F7FB] text-slate-900 px-4 sm:px-6 pt-4 sm:pt-6 pb-24 relative overflow-y-auto font-sans no-scrollbar">
+      {/* Brand Top Header */}
+      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl p-3.5 sm:p-4 mb-5 shadow-md shadow-blue-600/20 flex items-center justify-between gap-2 relative z-10">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button 
+            onClick={onBack}
+            aria-label="Back"
+            className="w-9 h-9 shrink-0 bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl flex items-center justify-center active:scale-90 transition-all text-white"
+          >
+            <ArrowLeft size={17} />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-black italic tracking-tight leading-none uppercase whitespace-nowrap">Admin Console</h1>
+            <p className="text-[10px] font-bold tracking-[0.14em] text-blue-100 uppercase mt-1 whitespace-nowrap">System Oversight</p>
           </div>
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="flex gap-1.5 shrink-0">
           <button 
             onClick={fetchAdminData}
             title="Refresh Data"
+            aria-label="Refresh Data"
             disabled={loading}
-            className={`w-10 h-10 ${loading ? 'opacity-50' : 'active:scale-90'} bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center justify-center transition-all text-emerald-500`}
+            className={`w-9 h-9 ${loading ? 'opacity-60' : 'active:scale-90'} bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl flex items-center justify-center transition-all text-white`}
           >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>
           <button 
             onClick={handleExit}
-            className="w-10 h-10 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center justify-center active:scale-90 transition-transform text-rose-500"
+            title="Logout"
+            aria-label="Logout"
+            className="w-9 h-9 bg-rose-500 hover:bg-rose-600 border border-rose-300/40 rounded-xl flex items-center justify-center active:scale-90 transition-all text-white shadow-sm"
           >
-            <LogOut size={16} />
-          </button>
-          <button className="w-10 h-10 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center active:scale-90 transition-transform">
-            <Bell size={16} className="text-gray-400" />
+            <LogOut size={15} />
           </button>
         </div>
       </div>
 
       {error ? (
-        <div className="py-20 text-center px-4 max-w-sm mx-auto">
-            <AlertCircle className="mx-auto text-rose-500 mb-4" size={40} />
-            <p className="text-sm font-bold text-gray-400 uppercase tracking-widest leading-relaxed mb-6">{error}</p>
+        <div className="py-16 text-center px-4 max-w-sm mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm">
+            <AlertCircle className="mx-auto text-rose-600 mb-4" size={40} />
+            <p className="text-sm font-bold text-slate-700 leading-relaxed mb-6">{error}</p>
             <button 
               onClick={fetchAdminData}
-              className="px-6 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-2xl active:scale-95 transition-all text-xs tracking-widest uppercase shadow-lg shadow-blue-500/20"
+              className="px-6 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-2xl active:scale-95 transition-all text-xs tracking-widest uppercase shadow-md shadow-blue-600/20"
             >
               Try Reconnecting
             </button>
@@ -1684,32 +1678,31 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
       ) : (
         <>
           {/* Stats Cards */}
-          <div className="grid grid-cols-3 gap-2 mb-8 relative z-10">
+          <div className="grid grid-cols-3 gap-2.5 mb-5 relative z-10">
             {stats.map((stat, idx) => (
-              <div key={idx} className="bg-[#12182B]/60 border border-white/5 rounded-[24px] p-4 flex flex-col items-center justify-center text-center backdrop-blur-md relative group">
-                <div className="absolute inset-0 bg-gradient-to-b from-white/[0.02] to-transparent rounded-[24px] pointer-events-none" />
-                <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest mb-2 leading-tight">{stat.label}</p>
-                <p className={cn("text-xl font-black italic tracking-tighter", stat.color)}>{stat.value}</p>
-                <div className="w-6 h-1 bg-amber-500/20 rounded-full mt-2" />
+              <div key={idx} className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center shadow-sm">
+                <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 leading-tight">{stat.label}</p>
+                <p className={cn("text-2xl font-black italic tracking-tight tabular-nums", stat.color)}>{stat.value}</p>
+                <div className="w-7 h-1 bg-blue-600/25 rounded-full mt-2" />
               </div>
             ))}
           </div>
 
           {/* Navigation Tabs - Horizontal Scroll on Mobile */}
-          <div className="bg-[#12182B]/60 border border-white/5 rounded-[24px] p-1 mb-6 relative z-10 backdrop-blur-md overflow-x-auto no-scrollbar">
-            <div className="flex gap-1 min-w-max w-full">
+          <div className="bg-white border border-slate-200 rounded-2xl p-1.5 mb-5 relative z-10 shadow-sm overflow-x-auto no-scrollbar">
+            <div className="flex gap-1 min-w-max">
               {(['DEPOSITS', 'WITHDRAWALS', 'USERS', 'CODES', 'UNLOCKS', 'SECURITY', 'PAYMENTS', 'TASKS', 'ADS', 'AUDIT'] as AdminTab[]).map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
                   className={cn(
-                    "px-6 py-3 rounded-[18px] text-[9px] font-black uppercase tracking-widest transition-all relative overflow-hidden flex-1 min-w-[90px]",
-                    activeTab === tab ? "text-[#0A0F1E] bg-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.3)]" : "text-gray-500 hover:text-gray-300"
+                    "px-4 py-2.5 rounded-xl text-[11px] font-extrabold uppercase tracking-wider transition-all relative overflow-hidden whitespace-nowrap shrink-0",
+                    activeTab === tab ? "text-white bg-blue-600 shadow-sm shadow-blue-600/25" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                   )}
                 >
-                  <span className="relative z-10">{tab.toLowerCase()}</span>
+                  <span className="relative z-10">{tab}</span>
                   {activeTab === tab && (
-                    <motion.div layoutId="tab-pill" className="absolute inset-0 bg-amber-500" />
+                    <motion.div layoutId="tab-pill" className="absolute inset-0 bg-blue-600" />
                   )}
                 </button>
               ))}
@@ -1718,23 +1711,23 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
           {/* Monthly Salaries Panel (Only for Users tab) */}
           {activeTab === 'USERS' && (
-            <div className="bg-[#12182B]/80 border border-white/5 rounded-[24px] p-5 mb-6 relative z-10 backdrop-blur-md">
+            <div className="bg-white border border-slate-200 rounded-[24px] p-5 mb-6 relative z-10 backdrop-blur-md">
               <div className="flex items-center justify-between gap-4 mb-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
+                  <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700">
                     <TrendingUp size={16} />
                   </div>
                   <div>
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-100">Monthly Position Salaries</h3>
-                    <p className="text-[9px] text-slate-400 font-bold">Pay salaries instantly to all qualified leaders based on their team volume.</p>
+                    <p className="text-[9px] text-slate-600 font-bold">Pay salaries instantly to all qualified leaders based on their team volume.</p>
                   </div>
                 </div>
               </div>
               
-              <div className="text-[10px] text-slate-300 mb-4 bg-[#0A0F1E]/60 p-3 rounded-2xl space-y-1 font-semibold leading-relaxed">
+              <div className="text-[10px] text-slate-700 mb-4 bg-slate-50 p-3 rounded-2xl space-y-1 font-semibold leading-relaxed">
                 <p>• Pays base salaries depending on level 1 direct reports & team tree depth.</p>
                 <p>• Ensures precise, secure single execution per user per month (e.g., YYYY-MM document locking).</p>
-                <p>• Adds transaction logs to <span className="text-amber-500 font-black">bonuses</span> of the respective recipients automatically.</p>
+                <p>• Adds transaction logs to <span className="text-blue-700 font-black">bonuses</span> of the respective recipients automatically.</p>
               </div>
 
               <div className="flex flex-wrap gap-2 items-center">
@@ -1744,8 +1737,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                   className={cn(
                     "px-5 py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all shadow-md active:scale-95 flex items-center gap-2 cursor-pointer",
                     distributingSalaries
-                      ? "bg-slate-700 text-slate-400 cursor-not-allowed"
-                      : "bg-amber-500 hover:bg-amber-600 text-[#0A0F1E] shadow-[0_0_15px_rgba(245,158,11,0.25)]"
+                      ? "bg-slate-200 text-slate-600 cursor-not-allowed"
+                      : "bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/15"
                   )}
                 >
                   {distributingSalaries ? (
@@ -1761,7 +1754,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 {salaryResults && (
                   <button
                     onClick={() => setSalaryResults(null)}
-                    className="px-4 py-3 bg-[#1A1F2E] border border-white/5 rounded-xl text-[9px] font-black uppercase text-gray-400 hover:text-white tracking-widest transition-all cursor-pointer"
+                    className="px-4 py-3 bg-slate-100 border border-slate-200 rounded-xl text-[9px] font-black uppercase text-slate-600 hover:text-blue-700 tracking-widest transition-all cursor-pointer"
                   >
                     Clear Results
                   </button>
@@ -1769,35 +1762,35 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
               </div>
 
               {salaryError && (
-                <div className="mt-3 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-[10px] font-bold text-rose-400 font-mono">
+                <div className="mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-[10px] font-bold text-rose-700 font-mono">
                   Error: {salaryError}
                 </div>
               )}
 
               {salaryResults && (
-                <div className="mt-4 border-t border-white/5 pt-4 space-y-2">
-                  <h4 className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Salary Distribution Results:</h4>
+                <div className="mt-4 border-t border-slate-200 pt-4 space-y-2">
+                  <h4 className="text-[10px] font-black uppercase text-blue-700 tracking-wider">Salary Distribution Results:</h4>
                   {salaryResults.length === 0 ? (
-                    <p className="text-[9px] font-bold text-slate-500 uppercase">No eligible users found qualified for a pending salary payout today.</p>
+                    <p className="text-[9px] font-bold text-slate-600 uppercase">No eligible users found qualified for a pending salary payout today.</p>
                   ) : (
                     <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 text-[9px] font-mono">
                       {salaryResults.map((res: any, idx: number) => (
                         <div key={idx} className={cn(
-                          "p-2.5 rounded-xl flex items-center justify-between gap-3 text-slate-300 font-semibold",
-                          res.status === "PAID" ? "bg-emerald-500/10 border border-emerald-500/10" : "bg-[#1A1F2E]/80"
+                          "p-2.5 rounded-xl flex items-center justify-between gap-3 text-slate-700 font-semibold",
+                          res.status === "PAID" ? "bg-emerald-50 border border-emerald-200" : "bg-slate-100"
                         )}>
                           <div>
-                            <span className="font-bold text-white">{res.fullName} ({res.userId})</span>
-                            <div className="text-[8px] text-slate-400">{res.position}</div>
+                            <span className="font-bold text-slate-900">{res.fullName} ({res.userId})</span>
+                            <div className="text-[8px] text-slate-600">{res.position}</div>
                           </div>
                           <div className="text-right">
                             <span className={cn(
                               "font-black uppercase text-[8px] tracking-wider shrink-0 px-2 py-0.5 rounded-full",
-                              res.status === "PAID" ? "bg-emerald-500/20 text-emerald-400" : "bg-slate-800 text-slate-400"
+                              res.status === "PAID" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
                             )}>
                               {res.status === "PAID" ? `+ ${res.salary} ETB` : res.status}
                             </span>
-                            {res.error && <p className="text-[7px] text-rose-400 mt-1">{res.error}</p>}
+                            {res.error && <p className="text-[7px] text-rose-700 mt-1">{res.error}</p>}
                           </div>
                         </div>
                       ))}
@@ -1817,27 +1810,27 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 const totalMonthPaid = currentMonthSalaries.reduce((acc, curr) => acc + (curr.salaryAmount || 0), 0);
 
                 return (
-                  <div className="mt-5 border-t border-white/5 pt-5 space-y-4">
+                  <div className="mt-5 border-t border-slate-200 pt-5 space-y-4">
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <h4 className="text-[10px] font-black uppercase text-amber-500 tracking-wider">Recently Paid Salaries ({currentMonthName})</h4>
-                        <p className="text-[8px] text-slate-400 font-bold">Audit records of leadership payouts executed in {currentMonthStr}</p>
+                        <h4 className="text-[10px] font-black uppercase text-blue-700 tracking-wider">Recently Paid Salaries ({currentMonthName})</h4>
+                        <p className="text-[8px] text-slate-600 font-bold">Audit records of leadership payouts executed in {currentMonthStr}</p>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block">Total Paid This Month</span>
-                        <span className="text-xs font-black text-emerald-400 font-mono">
+                        <span className="text-[8px] font-black text-slate-600 uppercase tracking-wider block">Total Paid This Month</span>
+                        <span className="text-xs font-black text-emerald-700 font-mono">
                           ETB {totalMonthPaid.toLocaleString()}
                         </span>
                       </div>
                     </div>
 
                     {loadingSalaries ? (
-                      <div className="py-4 text-center text-[9px] font-black uppercase text-slate-500 tracking-widest animate-pulse">
+                      <div className="py-4 text-center text-[9px] font-black uppercase text-slate-600 tracking-widest animate-pulse">
                         Refreshing Audit Log...
                       </div>
                     ) : currentMonthSalaries.length === 0 ? (
-                      <div className="bg-[#0A0F1E]/40 border border-white/5 p-4 rounded-xl text-center">
-                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">No salary payouts recorded for {currentMonthName} yet.</p>
+                      <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl text-center">
+                        <p className="text-[9px] font-bold text-slate-600 uppercase tracking-wider">No salary payouts recorded for {currentMonthName} yet.</p>
                       </div>
                     ) : (
                       <div className="max-h-60 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
@@ -1852,26 +1845,26 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           return (
                             <div 
                               key={payout.id || idx} 
-                              className="p-3 bg-[#0A0F1E]/60 border border-white/5 rounded-2xl flex items-center justify-between gap-4 hover:border-amber-500/20 transition-all group"
+                              className="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-4 hover:border-blue-200 transition-all group"
                             >
                               <div className="space-y-0.5 min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-[10px] font-black text-slate-200 truncate group-hover:text-amber-500 transition-colors">
+                                  <span className="text-[10px] font-black text-slate-800 truncate group-hover:text-blue-700 transition-colors">
                                     {payout.fullName || 'User'}
                                   </span>
-                                  <span className="text-[8px] font-mono font-bold text-slate-400">
+                                  <span className="text-[8px] font-mono font-bold text-slate-600">
                                     ({payout.userId})
                                   </span>
                                 </div>
-                                <div className="text-[8px] font-bold text-slate-400 uppercase tracking-tight">
+                                <div className="text-[8px] font-bold text-slate-600 uppercase tracking-tight">
                                   {payout.position}
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <span className="text-[10px] font-black text-emerald-400 font-mono block">
+                                <span className="text-[10px] font-black text-emerald-700 font-mono block">
                                   + ETB {payout.salaryAmount?.toLocaleString() || '0'}
                                 </span>
-                                <span className="text-[7.5px] font-mono text-slate-500">
+                                <span className="text-[7.5px] font-mono text-slate-600">
                                   {formattedDate}
                                 </span>
                               </div>
@@ -1888,23 +1881,23 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
           {/* Wipe Users / Zero Member Maintenance Panel (Only for Users tab) */}
           {activeTab === 'USERS' && (
-            <div className="bg-rose-950/10 border border-rose-500/10 rounded-[24px] p-5 mb-6 relative z-10 backdrop-blur-md">
+            <div className="bg-rose-50 border border-rose-200 rounded-[24px] p-5 mb-6 relative z-10 backdrop-blur-md">
               <div className="flex items-center justify-between gap-4 mb-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-500">
+                  <div className="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center text-rose-500">
                     <Trash2 size={16} />
                   </div>
                   <div>
-                    <h3 className="text-xs font-black uppercase tracking-wider text-rose-400">Zero-Member System Clearance</h3>
-                    <p className="text-[9px] text-slate-400 font-bold">Permanently remove all members from the database except the administrator.</p>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-rose-700">Zero-Member System Clearance</h3>
+                    <p className="text-[9px] text-slate-600 font-bold">Permanently remove all members from the database except the administrator.</p>
                   </div>
                 </div>
               </div>
               
-              <div className="text-[10px] text-slate-300 mb-4 bg-[#0A0F1E]/60 p-3 rounded-2xl space-y-1 font-semibold leading-relaxed border border-rose-500/5">
-                <p>• Completely deletes all user registration records in the <span className="text-rose-400 font-bold">users</span> collection (except the system admin <span className="text-amber-500 font-bold">0926193920</span>).</p>
+              <div className="text-[10px] text-slate-700 mb-4 bg-slate-50 p-3 rounded-2xl space-y-1 font-semibold leading-relaxed border border-rose-200">
+                <p>• Completely deletes all user registration records in the <span className="text-rose-700 font-bold">users</span> collection (except the system admin <span className="text-blue-700 font-bold">0926193920</span>).</p>
                 <p>• Cleans up all transactional logs (recharges, withdrawals, commissions, and salary payouts) to avoid orphaned database logs.</p>
-                <p>• <span className="text-amber-500 font-bold">Note:</span> This action is absolutely irreversible and set back the member count to zero.</p>
+                <p>• <span className="text-blue-700 font-bold">Note:</span> This action is absolutely irreversible and set back the member count to zero.</p>
               </div>
 
               {!showWipeConfirm ? (
@@ -1919,9 +1912,9 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                   Wipe All Users & Reset System
                 </button>
               ) : (
-                <div className="space-y-4 p-4 bg-red-950/20 border border-red-500/20 rounded-2xl">
+                <div className="space-y-4 p-4 bg-rose-50 border border-rose-200 rounded-2xl">
                   <div className="space-y-2">
-                    <p className="text-[10px] font-black uppercase text-red-400 tracking-wider leading-normal">
+                    <p className="text-[10px] font-black uppercase text-rose-700 tracking-wider leading-normal">
                       ⚠️ WARNING: Enter your Admin Gate PIN to finalize the database purge
                     </p>
                     <input
@@ -1929,7 +1922,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       placeholder="Enter Admin Gate PIN"
                       value={wipeCodeInput}
                       onChange={(e) => setWipeCodeInput(e.target.value)}
-                      className="w-full max-w-xs bg-[#12182B]/60 border border-red-500/20 rounded-xl px-4 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-red-500 transition-all placeholder:text-[10px] placeholder:uppercase placeholder:tracking-wider placeholder:text-gray-600"
+                      className="w-full max-w-xs bg-white border border-rose-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-red-500 transition-all placeholder:text-[10px] placeholder:uppercase placeholder:tracking-wider placeholder:text-slate-600"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -1937,7 +1930,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       type="button"
                       disabled={isWipingSystem}
                       onClick={handleWipeAllUsers}
-                      className="px-5 py-3 bg-[#FF453A] hover:bg-[#FF453A]/90 text-white rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_15px_rgba(255,69,58,0.2)]"
+                      className="px-5 py-3 bg-[#FF453A] hover:bg-[#FF453A]/90 text-slate-900 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_15px_rgba(255,69,58,0.2)]"
                     >
                       {isWipingSystem ? (
                         <>
@@ -1956,7 +1949,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         setWipeCodeInput('');
                         if (WebApp?.HapticFeedback) WebApp.HapticFeedback.impactOccurred('light');
                       }}
-                      className="px-5 py-3 bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-5 py-3 bg-slate-100 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Cancel
                     </button>
@@ -1981,8 +1974,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     className={cn(
                       "px-4 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all border shrink-0",
                       userFilter === f 
-                        ? "bg-amber-500 text-[#0A0F1E] border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.2)]" 
-                        : "bg-[#1A1F2E]/60 border-white/5 text-gray-500"
+                        ? "bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/15" 
+                        : "bg-slate-100 border-slate-200 text-slate-600"
                     )}
                   >
                     {f} USERS
@@ -1992,13 +1985,13 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
               {/* Search Input Bar */}
               <div className="relative flex-1">
-                <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+                <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" />
                 <input
                   type="text"
                   placeholder="Search user by name, phone, or ID..."
                   value={userSearchQuery}
                   onChange={(e) => setUserSearchQuery(e.target.value)}
-                  className="w-full bg-[#12182B]/60 border border-white/5 rounded-xl pl-10 pr-16 py-2.5 text-xs font-bold text-white placeholder-gray-500 focus:border-amber-500/50 focus:outline-none transition-all placeholder:text-[10px] placeholder:uppercase placeholder:tracking-wider"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-16 py-2.5 text-xs font-bold text-slate-900 placeholder-slate-400 focus:border-blue-200 focus:outline-none transition-all placeholder:text-[10px] placeholder:uppercase placeholder:tracking-wider"
                 />
                 {userSearchQuery && (
                   <button 
@@ -2020,11 +2013,11 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
             {activeTab === 'USERS' && (
               <div className="space-y-3">
                 {filteredUsers.length === 0 ? (
-                   <div className="py-20 text-center opacity-45 bg-[#12182B]/20 border border-white/5 rounded-[32px] p-6 backdrop-blur-md">
-                     <Users size={32} className="mx-auto mb-3 text-amber-500/60 animate-bounce" />
-                     <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">No matching users found</p>
+                   <div className="py-20 text-center opacity-45 bg-slate-50 border border-slate-200 rounded-[32px] p-6 backdrop-blur-md">
+                     <Users size={32} className="mx-auto mb-3 text-blue-700/60 animate-bounce" />
+                     <p className="text-[10px] font-black uppercase tracking-widest text-slate-600">No matching users found</p>
                      {userSearchQuery && (
-                       <p className="text-[9px] text-gray-500 mt-1.5 font-mono">
+                       <p className="text-[9px] text-slate-600 mt-1.5 font-mono">
                          For query: "{userSearchQuery}"
                        </p>
                      )}
@@ -2049,43 +2042,43 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     const completedCycles = Number(user.completedCycles) || 0;
 
                     return (
-                      <div key={user.id} className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-5 flex flex-col gap-3.5 backdrop-blur-md group hover:border-white/10 transition-colors">
+                      <div key={user.id} className="bg-white border border-slate-200 rounded-[32px] p-5 flex flex-col gap-3.5 backdrop-blur-md group hover:border-slate-200 transition-colors">
                         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                           <div className="flex items-center gap-4 flex-1">
                             <div className={cn(
                               "w-14 h-14 rounded-2xl flex items-center justify-center transition-colors shrink-0",
                               isActive 
-                                ? "bg-amber-500/10 text-amber-500 group-hover:bg-amber-500/20 shadow-[0_0_15px_rgba(245,158,11,0.05)]" 
-                                : "bg-rose-500/10 text-rose-500"
+                                ? "bg-blue-50 text-blue-700 group-hover:bg-blue-100 shadow-sm shadow-blue-600/15" 
+                                : "bg-rose-50 text-rose-700"
                             )}>
                               <UserIcon size={24} />
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <h4 className="text-sm font-black italic tracking-tighter text-white uppercase truncate">
+                                <h4 className="text-sm font-black italic tracking-tighter text-slate-900 uppercase truncate">
                                   {user.fullName || 'Anonymous User'}
                                 </h4>
-                                <span className="text-[10px] font-mono font-bold text-gray-400">
+                                <span className="text-[10px] font-mono font-bold text-slate-600">
                                   ({user.phoneNumber || user.id})
                                 </span>
                                 <span className={cn(
                                   "text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md",
-                                  user.currentLevel === 'INTERN' || !user.currentLevel ? "bg-blue-500/20 text-blue-400" : "bg-emerald-500/20 text-emerald-400"
+                                  user.currentLevel === 'INTERN' || !user.currentLevel ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"
                                 )}>
                                   {user.currentLevel || 'INTERN'}
                                 </span>
                                 <span className={cn(
                                   "text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md",
-                                  isActive ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400"
+                                  isActive ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
                                 )}>
                                   {isActive ? 'ACTIVE' : 'FROZEN'}
                                 </span>
                               </div>
-                              <div className="flex gap-4 text-[10px] font-bold text-gray-500 uppercase tracking-widest flex-wrap">
-                                <p>Personal: <span className="text-emerald-400 font-mono">{(user.personal !== undefined ? Number(user.personal) : 0.00).toFixed(2)} ETB</span></p>
-                                <p>Income: <span className="text-amber-400 font-mono">{(user.income !== undefined ? Number(user.income) : 0.00).toFixed(2)} ETB</span></p>
-                                <p>Locked: <span className="text-rose-400 font-mono">{lockedBalance.toFixed(0)} ETB</span></p>
-                                <p>Cycle: <span className="text-blue-400 font-mono">#{completedCycles + 1}</span></p>
+                              <div className="flex gap-4 text-[10px] font-bold text-slate-600 uppercase tracking-widest flex-wrap">
+                                <p>Personal: <span className="text-emerald-700 font-mono">{(user.personal !== undefined ? Number(user.personal) : 0.00).toFixed(2)} ETB</span></p>
+                                <p>Income: <span className="text-blue-700 font-mono">{(user.income !== undefined ? Number(user.income) : 0.00).toFixed(2)} ETB</span></p>
+                                <p>Locked: <span className="text-rose-700 font-mono">{lockedBalance.toFixed(0)} ETB</span></p>
+                                <p>Cycle: <span className="text-blue-700 font-mono">#{completedCycles + 1}</span></p>
                               </div>
                             </div>
                           </div>
@@ -2104,7 +2097,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                     });
                                     WebApp.HapticFeedback.impactOccurred('light');
                                   }}
-                                  className="px-3 py-2 bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all"
+                                  className="px-3 py-2 bg-blue-600/20 hover:bg-blue-600/30 border border-blue-200 text-blue-700 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all"
                                 >
                                   Quick +/-
                                 </button>
@@ -2117,7 +2110,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                     setAdminTeamTab('A');
                                     WebApp.HapticFeedback.impactOccurred('medium');
                                   }}
-                                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-[#0A0F1E] rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-[0_0_15px_rgba(245,158,11,0.2)] flex-1 sm:flex-none text-center"
+                                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shadow-sm shadow-blue-600/15 flex-1 sm:flex-none text-center"
                                 >
                                   Manage User
                                 </button>
@@ -2126,7 +2119,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               <button
                                 type="button"
                                 onClick={() => handleToggleUserStatus(user.id, 'inactive')}
-                                className="px-4 py-2 bg-[#1A1F2E] hover:bg-emerald-600/20 hover:text-emerald-400 active:scale-95 text-gray-400 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border border-white/5 flex-1 sm:flex-none text-center"
+                                className="px-4 py-2 bg-slate-100 hover:bg-emerald-600/20 hover:text-emerald-700 active:scale-95 text-slate-600 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border border-slate-200 flex-1 sm:flex-none text-center"
                               >
                                 Unfreeze / Activate
                               </button>
@@ -2134,7 +2127,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                             <button
                               type="button"
                               onClick={() => handleDeleteUser(user.id)}
-                              className="p-2 bg-rose-500/10 hover:bg-rose-500 hover:text-black text-rose-500 active:scale-95 rounded-xl border border-rose-500/20 transition-all flex items-center justify-center shrink-0 w-9 h-9"
+                              className="p-2 bg-rose-50 hover:bg-rose-500 hover:text-black text-rose-500 active:scale-95 rounded-xl border border-rose-200 transition-all flex items-center justify-center shrink-0 w-9 h-9"
                               title="Delete User Permanently"
                             >
                               <Trash2 size={14} />
@@ -2143,32 +2136,32 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         </div>
 
                         {/* Expandable Invited Partners + Cycle Reset · Invite & Locked Controls */}
-                        <div className="border-t border-white/5 pt-3 space-y-2.5">
+                        <div className="border-t border-slate-200 pt-3 space-y-2.5">
                           <button
                             type="button"
                             onClick={() =>
                               setExpandedPartnerUserIds((prev) => ({ ...prev, [user.id]: !prev[user.id] }))
                             }
-                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 text-left transition-colors cursor-pointer"
+                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-slate-200 text-left transition-colors cursor-pointer"
                           >
-                            <span className="text-[10px] font-black uppercase tracking-wider text-blue-300 flex items-center gap-1.5">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
                               <Users size={12} />
                               Invited Partners ({totalPartnerCount}) · Locked {lockedBalance} ETB
                             </span>
                             <ChevronDown
                               size={14}
-                              className={cn("text-gray-400 transition-transform", isExpanded && "rotate-180")}
+                              className={cn("text-slate-600 transition-transform", isExpanded && "rotate-180")}
                             />
                           </button>
 
                           {isExpanded && (
-                            <div className="bg-black/30 border border-white/5 rounded-2xl p-3 space-y-3">
+                            <div className="bg-black/30 border border-slate-200 rounded-2xl p-3 space-y-3">
                               {/* Controls */}
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                <div className="bg-white/[0.03] border border-white/5 rounded-xl p-2.5 space-y-2">
+                                <div className="bg-white/[0.03] border border-slate-200 rounded-xl p-2.5 space-y-2">
                                   <div className="flex items-center justify-between">
-                                    <span className="text-[9px] font-black uppercase tracking-wider text-gray-400">Invited Count</span>
-                                    <span className="text-[10px] font-mono font-bold text-blue-400">{totalPartnerCount}</span>
+                                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-600">Invited Count</span>
+                                    <span className="text-[10px] font-mono font-bold text-blue-700">{totalPartnerCount}</span>
                                   </div>
                                   <div className="flex gap-1.5">
                                     <input
@@ -2179,29 +2172,29 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                       onChange={(e) =>
                                         setInviteCountDeltaMap((prev) => ({ ...prev, [user.id]: e.target.value }))
                                       }
-                                      className="w-16 bg-black/50 border border-white/10 rounded-lg px-2 py-1 text-[10px] text-white font-mono focus:border-blue-500 focus:outline-none"
+                                      className="w-16 bg-black/50 border border-slate-200 rounded-lg px-2 py-1 text-[10px] text-slate-900 font-mono focus:border-blue-500 focus:outline-none"
                                     />
                                     <button
                                       type="button"
                                       onClick={() => handleAdminAdjustInvitedCount(user, 'add', inviteCountDeltaMap[user.id] || '1')}
-                                      className="flex-1 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/30 text-emerald-300 text-[9px] font-black uppercase cursor-pointer"
+                                      className="flex-1 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-200 text-emerald-700 text-[9px] font-black uppercase cursor-pointer"
                                     >
                                       + Add
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleAdminAdjustInvitedCount(user, 'remove', inviteCountDeltaMap[user.id] || '1')}
-                                      className="px-3 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/30 text-rose-300 text-[9px] font-black uppercase cursor-pointer"
+                                      className="px-3 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-200 text-rose-700 text-[9px] font-black uppercase cursor-pointer"
                                     >
                                       -
                                     </button>
                                   </div>
                                 </div>
 
-                                <div className="bg-white/[0.03] border border-white/5 rounded-xl p-2.5 space-y-2">
+                                <div className="bg-white/[0.03] border border-slate-200 rounded-xl p-2.5 space-y-2">
                                   <div className="flex items-center justify-between">
-                                    <span className="text-[9px] font-black uppercase tracking-wider text-gray-400">Locked Amount (ETB)</span>
-                                    <span className="text-[10px] font-mono font-bold text-amber-400">{lockedBalance}</span>
+                                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-600">Locked Amount (ETB)</span>
+                                    <span className="text-[10px] font-mono font-bold text-blue-700">{lockedBalance}</span>
                                   </div>
                                   <div className="flex gap-1.5">
                                     <input
@@ -2212,19 +2205,19 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                       onChange={(e) =>
                                         setLockedAmountDeltaMap((prev) => ({ ...prev, [user.id]: e.target.value }))
                                       }
-                                      className="w-20 bg-black/50 border border-white/10 rounded-lg px-2 py-1 text-[10px] text-white font-mono focus:border-amber-500 focus:outline-none"
+                                      className="w-20 bg-black/50 border border-slate-200 rounded-lg px-2 py-1 text-[10px] text-slate-900 font-mono focus:border-blue-600 focus:outline-none"
                                     />
                                     <button
                                       type="button"
                                       onClick={() => handleAdminAdjustLockedAmount(user, 'add', lockedAmountDeltaMap[user.id] || String(INVITE_BONUS_AMOUNT))}
-                                      className="flex-1 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/30 text-amber-300 text-[9px] font-black uppercase cursor-pointer"
+                                      className="flex-1 py-1 rounded-lg bg-blue-100 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[9px] font-black uppercase cursor-pointer"
                                     >
                                       + Add
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleAdminAdjustLockedAmount(user, 'remove', lockedAmountDeltaMap[user.id] || String(INVITE_BONUS_AMOUNT))}
-                                      className="px-3 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/30 text-rose-300 text-[9px] font-black uppercase cursor-pointer"
+                                      className="px-3 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-200 text-rose-700 text-[9px] font-black uppercase cursor-pointer"
                                     >
                                       -
                                     </button>
@@ -2235,31 +2228,31 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               {/* Partner List */}
                               <div className="space-y-1.5 max-h-40 overflow-y-auto no-scrollbar">
                                 {realReferrals.length === 0 && adminInvitedMembers.length === 0 ? (
-                                  <p className="text-[9px] text-gray-500 text-center py-2 uppercase font-bold">
+                                  <p className="text-[9px] text-slate-600 text-center py-2 uppercase font-bold">
                                     No invited partners yet
                                   </p>
                                 ) : (
                                   <>
                                     {realReferrals.map((ref) => (
-                                      <div key={`real_${ref.id}`} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5 text-[10px]">
+                                      <div key={`real_${ref.id}`} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-slate-200 text-[10px]">
                                         <div>
-                                          <span className="font-bold text-white">{ref.fullName || 'Member'}</span>
-                                          <span className="ml-2 font-mono text-gray-500">•••{getPhoneTail(ref.phoneNumber || ref.id)}</span>
+                                          <span className="font-bold text-slate-900">{ref.fullName || 'Member'}</span>
+                                          <span className="ml-2 font-mono text-slate-600">•••{getPhoneTail(ref.phoneNumber || ref.id)}</span>
                                         </div>
-                                        <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">
+                                        <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">
                                           Signup
                                         </span>
                                       </div>
                                     ))}
                                     {adminInvitedMembers.map((m) => (
-                                      <div key={m.id} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/5 text-[10px]">
+                                      <div key={m.id} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-slate-200 text-[10px]">
                                         <div>
-                                          <span className="font-bold text-white">{m.name}</span>
-                                          <span className="ml-2 font-mono text-gray-500">•••{m.phoneTail}</span>
+                                          <span className="font-bold text-slate-900">{m.name}</span>
+                                          <span className="ml-2 font-mono text-slate-600">•••{m.phoneTail}</span>
                                         </div>
                                         <span className={cn(
                                           "text-[8px] font-black uppercase px-1.5 py-0.5 rounded",
-                                          m.status === 'credited' ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
+                                          m.status === 'credited' ? "bg-emerald-50 text-emerald-700" : "bg-blue-100 text-blue-700"
                                         )}>
                                           {m.status === 'credited' ? 'IN WALLET' : 'LOCKED'}
                                         </span>
@@ -2280,104 +2273,117 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
             {activeTab === 'DEPOSITS' && (
               <div className="space-y-4">
-                <AmountCodeGeneratorCard
-                  kind="recharge"
-                  users={users.map((u) => ({ ...u, phone: u.phoneNumber || u.id, name: u.fullName }))}
-                  transactions={recharges.map((r) => ({ ...r, phone: getLinkedUser(r.userId)?.phoneNumber || r.userId }))}
-                  generatedCodes={generatedCodes}
-                  usedCodes={usedCodesState}
-                  prefill={depositPrefill}
-                  onCodeGenerated={(entry) => {
-                    setGeneratedCodes(getCodeLedger());
-                    setUsedCodesState(getUsedCodes());
-                    setAutoSignedBanner({ code: entry.code, phone: entry.phone, kind: 'recharge' });
-                  }}
-                />
-                {autoSignedBanner && autoSignedBanner.kind === 'recharge' && (
-                  <div className="p-3 bg-emerald-500/15 border border-emerald-500/40 rounded-2xl flex items-center justify-between gap-2">
-                    <div className="text-xs text-emerald-200 font-bold">
-                      Latest Deposit Code for {autoSignedBanner.phone}: <span className="font-mono font-black text-white">{autoSignedBanner.code}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAutoSignedBanner(null)}
-                      className="text-emerald-300 hover:text-white cursor-pointer"
-                    >
-                      <X size={14} />
-                    </button>
+                {/* Horizontal Sub-Tabs: Pending | Verification Code | Approved | Rejected */}
+                <div className="p-1 bg-white border border-slate-200 rounded-2xl overflow-x-auto no-scrollbar">
+                  <div className="flex gap-1 min-w-max">
+                    {([
+                      { key: 'pending', label: 'Pending' },
+                      { key: 'code', label: 'Verification Code' },
+                      { key: 'approved', label: 'Approved' },
+                      { key: 'rejected', label: 'Rejected' },
+                    ] as const).map((item) => {
+                      const count = item.key === 'code'
+                        ? null
+                        : recharges.filter(r => (r.status || 'pending').toLowerCase() === item.key).length;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            setRechargeFilter(item.key);
+                            WebApp.HapticFeedback.impactOccurred('light');
+                          }}
+                          className={cn(
+                            "px-3.5 py-2.5 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0",
+                            rechargeFilter === item.key
+                              ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+                              : "text-slate-600 hover:text-slate-800"
+                          )}
+                        >
+                          {item.label}{count !== null ? ` (${count})` : ''}
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
-                {/* Status Segmented Control */}
-                <div className="flex gap-1.5 p-1 bg-[#12182B]/80 border border-white/5 rounded-2xl">
-                  {(['pending', 'approved', 'rejected'] as const).map((filter) => {
-                    const count = recharges.filter(r => (r.status || 'pending').toLowerCase() === filter).length;
-                    return (
-                      <button
-                        key={filter}
-                        type="button"
-                        onClick={() => {
-                          setRechargeFilter(filter);
-                          WebApp.HapticFeedback.impactOccurred('light');
-                        }}
-                        className={cn(
-                          "flex-1 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5",
-                          rechargeFilter === filter 
-                            ? "bg-amber-500 text-[#0A0F1E] shadow-md shadow-amber-500/10" 
-                            : "text-gray-500 hover:text-gray-300"
-                        )}
-                      >
-                        {filter} ({count})
-                      </button>
-                    );
-                  })}
                 </div>
 
+                {rechargeFilter === 'code' ? (
+                  <div className="space-y-4">
+                    <AmountCodeGeneratorCard
+                      kind="recharge"
+                      users={users.map((u) => ({ ...u, phone: u.phoneNumber || u.id, name: u.fullName }))}
+                      transactions={recharges.map((r) => ({ ...r, phone: getLinkedUser(r.userId)?.phoneNumber || r.userId }))}
+                      generatedCodes={generatedCodes}
+                      usedCodes={usedCodesState}
+                      prefill={depositPrefill}
+                      onCodeGenerated={(entry) => {
+                        setGeneratedCodes(getCodeLedger());
+                        setUsedCodesState(getUsedCodes());
+                        setAutoSignedBanner({ code: entry.code, phone: entry.phone, kind: 'recharge' });
+                      }}
+                    />
+                    {autoSignedBanner && autoSignedBanner.kind === 'recharge' && (
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-2">
+                        <div className="text-xs text-emerald-700 font-bold">
+                          Latest Deposit Code for {autoSignedBanner.phone}: <span className="font-mono font-black text-slate-900">{autoSignedBanner.code}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAutoSignedBanner(null)}
+                          className="text-emerald-700 hover:text-blue-700 cursor-pointer"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
                 <div className="space-y-3">
                    {recharges
                      .filter(r => (r.status || 'pending').toLowerCase() === rechargeFilter)
                      .map(item => {
                     const linkedUser = getLinkedUser(item.userId);
                     return (
-                      <div key={item.id} className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-5 backdrop-blur-md">
+                      <div key={item.id} className="bg-white border border-slate-200 rounded-[32px] p-5 backdrop-blur-md">
                          {/* Associated Recharge User Information */}
-                         <div className="mb-4 p-3.5 bg-white/[0.02] border border-white/5 rounded-2xl flex items-center justify-between">
+                         <div className="mb-4 p-3.5 bg-white/[0.02] border border-slate-200 rounded-2xl flex items-center justify-between">
                            <div className="flex items-center gap-2.5">
-                             <div className="w-8 h-8 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center border border-amber-500/10">
+                             <div className="w-8 h-8 bg-blue-50 text-blue-700 rounded-full flex items-center justify-center border border-blue-200">
                                <UserIcon size={14} />
                              </div>
                              <div>
-                               <p className="text-[10px] font-black text-white uppercase italic">{linkedUser?.fullName || 'Anonymous User'}</p>
-                               <p className="text-[8px] font-mono font-bold text-gray-500">{linkedUser?.phoneNumber || item.userId}</p>
+                               <p className="text-[10px] font-black text-slate-900 uppercase italic">{linkedUser?.fullName || 'Anonymous User'}</p>
+                               <p className="text-[8px] font-mono font-bold text-slate-600">{linkedUser?.phoneNumber || item.userId}</p>
                              </div>
                            </div>
                            <div className="text-right">
-                             <p className="text-[8px] font-black uppercase tracking-widest text-amber-500">{linkedUser?.currentLevel || 'INTERN'}</p>
-                             <p className="text-[8px] font-mono font-bold text-gray-550">BAL: {(linkedUser?.personal !== undefined ? Number(linkedUser.personal) : 50.0).toFixed(1)} ETB</p>
+                             <p className="text-[8px] font-black uppercase tracking-widest text-blue-700">{linkedUser?.currentLevel || 'INTERN'}</p>
+                             <p className="text-[8px] font-mono font-bold text-slate-600">BAL: {(linkedUser?.personal !== undefined ? Number(linkedUser.personal) : 50.0).toFixed(1)} ETB</p>
                            </div>
                          </div>
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-3">
-                          <ArrowUpCircle className="text-amber-500" size={20} />
+                          <ArrowUpCircle className="text-blue-700" size={20} />
                           <div>
-                            <p className="text-sm font-black italic text-white">ETB {item.amount.toLocaleString()}</p>
-                            <p className="text-[9px] font-black text-gray-500 uppercase tracking-widest">{item.method}</p>
+                            <p className="text-sm font-black italic text-slate-900">ETB {item.amount.toLocaleString()}</p>
+                            <p className="text-[9px] font-black text-slate-600 uppercase tracking-widest">{item.method}</p>
                           </div>
                         </div>
                         <div className="text-right">
-                          <p className="text-[10px] font-bold text-gray-300">{item.transactionId}</p>
-                          <p className="text-[8px] font-black text-gray-600 uppercase tracking-widest">REF ID / FT CODE</p>
+                          <p className="text-[10px] font-bold text-slate-700">{item.transactionId}</p>
+                          <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">REF ID / FT CODE</p>
                         </div>
                       </div>
                       
                       {item.proofImageUrl && (
-                        <div className="mb-4 bg-white/5 rounded-2xl border border-white/5 overflow-hidden group/img relative">
+                        <div className="mb-4 bg-slate-100 rounded-2xl border border-slate-200 overflow-hidden group/img relative">
                           <img 
                             src={item.proofImageUrl} 
                             alt="Payment Proof" 
-                            className="w-full h-48 object-contain bg-black/40"
+                            className="w-full h-48 object-contain bg-slate-100"
                             onError={(e) => (e.currentTarget.style.display = 'none')}
                           />
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
+                          <div className="absolute inset-0 bg-slate-100 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
                             <button 
                               onClick={() => setPreviewImage(item.proofImageUrl)}
                               className="bg-white text-gray-900 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl"
@@ -2393,8 +2399,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           <div className={cn(
                             "py-3.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-center border font-mono w-full",
                             (item.status || 'pending').toLowerCase() === 'approved'
-                              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                              : "bg-rose-500/10 border-rose-500/20 text-rose-500"
+                              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                              : "bg-rose-50 border-rose-200 text-rose-500"
                           )}>
                             Status: {item.status.toUpperCase()}
                           </div>
@@ -2413,7 +2419,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               "w-full py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-1.5 transition-all text-center",
                               confirmDeleteId === item.id
                                 ? "bg-rose-600 text-white animate-pulse"
-                                : "bg-white/5 hover:bg-[#EF4444]/10 text-gray-400 hover:text-rose-400 border border-white/5 hover:border-rose-500/30"
+                                : "bg-slate-100 hover:bg-[#EF4444]/10 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200"
                             )}
                           >
                             <Trash2 size={12} className="shrink-0" />
@@ -2425,21 +2431,21 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           <button 
                             type="button"
                             onClick={() => handleRejectRecharge(item.id)}
-                            className="py-3 bg-rose-600/20 border border-rose-600/20 text-rose-400 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all cursor-pointer"
+                            className="py-3 bg-rose-600/20 border border-rose-600/20 text-rose-700 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all cursor-pointer"
                           >
                             Reject Payment
                           </button>
                           <button 
                             type="button"
                             onClick={() => handleAutoSignDeposit(item)}
-                            className="py-3 bg-blue-600/25 border border-blue-500/40 text-blue-200 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all cursor-pointer"
+                            className="py-3 bg-blue-600/25 border border-blue-200 text-blue-700 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all cursor-pointer"
                           >
                             Auto-Sign Code
                           </button>
                           <button 
                             type="button"
                             onClick={() => handleApproveRecharge(item.id)}
-                            className="py-3 bg-emerald-600 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all text-[#0A0F1E] cursor-pointer"
+                            className="py-3 bg-emerald-600 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all text-white cursor-pointer"
                           >
                             Approve Directly
                           </button>
@@ -2454,85 +2460,99 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     </div>
                   )}
                 </div>
+                )}
               </div>
             )}
 
             {activeTab === 'WITHDRAWALS' && (
               <div className="space-y-4">
-                <AmountCodeGeneratorCard
-                  kind="withdrawal"
-                  users={users.map((u) => ({ ...u, phone: u.phoneNumber || u.id, name: u.fullName }))}
-                  transactions={withdrawals.map((w) => ({ ...w, phone: getLinkedUser(w.userId)?.phoneNumber || w.userId }))}
-                  generatedCodes={generatedCodes}
-                  usedCodes={usedCodesState}
-                  prefill={withdrawPrefill}
-                  onCodeGenerated={(entry) => {
-                    setGeneratedCodes(getCodeLedger());
-                    setUsedCodesState(getUsedCodes());
-                    setAutoSignedBanner({ code: entry.code, phone: entry.phone, kind: 'withdrawal' });
-                  }}
-                  onMarkOrderPaid={({ ref, txId, paidAt }) => {
-                    setWithdrawals((prev) =>
-                      prev.map((w) => {
-                        const wRef = String(w.orderRef || w.taxFtCode || w.taxReference || w.transactionId || '').toUpperCase();
-                        if ((txId && w.id === txId) || (ref && wRef === ref.toUpperCase())) {
-                          return { ...w, status: 'successful', paidAt };
-                        }
-                        return w;
-                      })
-                    );
-                    setAutoSignedBanner(null);
-                    WebApp.HapticFeedback.notificationOccurred('success');
-                  }}
-                />
-                {autoSignedBanner && autoSignedBanner.kind === 'withdrawal' && (
-                  <div className="p-3 bg-amber-500/15 border border-amber-500/40 rounded-2xl flex items-center justify-between gap-2">
-                    <div className="text-xs text-amber-200 font-bold">
-                      Latest Tax Release Code for {autoSignedBanner.phone}: <span className="font-mono font-black text-white">{autoSignedBanner.code}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAutoSignedBanner(null)}
-                      className="text-amber-300 hover:text-white cursor-pointer"
-                    >
-                      <X size={14} />
-                    </button>
+                {/* Horizontal Sub-Tabs: Pending | Verification Code | Approved | Rejected */}
+                <div className="p-1 bg-white border border-slate-200 rounded-2xl overflow-x-auto no-scrollbar">
+                  <div className="flex gap-1 min-w-max">
+                    {([
+                      { key: 'pending', label: 'Pending' },
+                      { key: 'code', label: 'Verification Code' },
+                      { key: 'approved', label: 'Approved' },
+                      { key: 'rejected', label: 'Rejected' },
+                    ] as const).map((item) => {
+                      const count = item.key === 'code'
+                        ? null
+                        : withdrawals.filter(w => {
+                            const s = (w.status || 'pending').toLowerCase();
+                            if (item.key === 'approved') {
+                              return s === 'approved' || s === 'successful';
+                            }
+                            if (item.key === 'pending') {
+                              return s === 'pending' || s === 'tax_submitted';
+                            }
+                            return s === item.key;
+                          }).length;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            setWithdrawalFilter(item.key);
+                            WebApp.HapticFeedback.impactOccurred('light');
+                          }}
+                          className={cn(
+                            "px-3.5 py-2.5 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0",
+                            withdrawalFilter === item.key
+                              ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+                              : "text-slate-600 hover:text-slate-800"
+                          )}
+                        >
+                          {item.label}{count !== null ? ` (${count})` : ''}
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
-                {/* Status Segmented Control */}
-                <div className="flex gap-1.5 p-1 bg-[#12182B]/80 border border-white/5 rounded-2xl">
-                  {(['pending', 'approved', 'rejected'] as const).map((filter) => {
-                     const count = withdrawals.filter(w => {
-                       const s = (w.status || 'pending').toLowerCase();
-                       if (filter === 'approved') {
-                         return s === 'approved' || s === 'successful';
-                       }
-                       if (filter === 'pending') {
-                         return s === 'pending' || s === 'tax_submitted';
-                       }
-                       return s === filter;
-                     }).length;
-                     return (
-                       <button
-                         key={filter}
-                         type="button"
-                         onClick={() => {
-                           setWithdrawalFilter(filter);
-                           WebApp.HapticFeedback.impactOccurred('light');
-                         }}
-                         className={cn(
-                           "flex-1 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5",
-                           withdrawalFilter === filter 
-                             ? "bg-amber-500 text-[#0A0F1E] shadow-md shadow-amber-500/10" 
-                             : "text-gray-500 hover:text-gray-300"
-                         )}
-                       >
-                         {filter} ({count})
-                       </button>
-                     );
-                  })}
                 </div>
 
+                {withdrawalFilter === 'code' ? (
+                  <div className="space-y-4">
+                    <AmountCodeGeneratorCard
+                      kind="withdrawal"
+                      users={users.map((u) => ({ ...u, phone: u.phoneNumber || u.id, name: u.fullName }))}
+                      transactions={withdrawals.map((w) => ({ ...w, phone: getLinkedUser(w.userId)?.phoneNumber || w.userId }))}
+                      generatedCodes={generatedCodes}
+                      usedCodes={usedCodesState}
+                      prefill={withdrawPrefill}
+                      onCodeGenerated={(entry) => {
+                        setGeneratedCodes(getCodeLedger());
+                        setUsedCodesState(getUsedCodes());
+                        setAutoSignedBanner({ code: entry.code, phone: entry.phone, kind: 'withdrawal' });
+                      }}
+                      onMarkOrderPaid={({ ref, txId, paidAt }) => {
+                        setWithdrawals((prev) =>
+                          prev.map((w) => {
+                            const wRef = String(w.orderRef || w.taxFtCode || w.taxReference || w.transactionId || '').toUpperCase();
+                            if ((txId && w.id === txId) || (ref && wRef === ref.toUpperCase())) {
+                              return { ...w, status: 'successful', paidAt };
+                            }
+                            return w;
+                          })
+                        );
+                        setAutoSignedBanner(null);
+                        WebApp.HapticFeedback.notificationOccurred('success');
+                      }}
+                    />
+                    {autoSignedBanner && autoSignedBanner.kind === 'withdrawal' && (
+                      <div className="p-3 bg-blue-100 border border-blue-200 rounded-2xl flex items-center justify-between gap-2">
+                        <div className="text-xs text-blue-700 font-bold">
+                          Latest Tax Release Code for {autoSignedBanner.phone}: <span className="font-mono font-black text-slate-900">{autoSignedBanner.code}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAutoSignedBanner(null)}
+                          className="text-blue-700 hover:text-blue-700 cursor-pointer"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
                 <div className="space-y-3">
                   {(() => {
                     const filteredWithdrawals = [...withdrawals]
@@ -2562,13 +2582,13 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
                     if (withdrawalFilter === 'approved' || withdrawalFilter === 'rejected') {
                       return (
-                        <div className="bg-[#12182B]/70 border border-white/10 rounded-2xl overflow-hidden">
-                          <div className="grid grid-cols-[1.2fr_1.3fr_0.9fr] gap-2 px-3.5 py-2.5 bg-white/5 border-b border-white/10 text-[9px] font-black uppercase tracking-wider text-slate-400">
+                        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                          <div className="grid grid-cols-[1.2fr_1.3fr_0.9fr] gap-2 px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 text-[9px] font-black uppercase tracking-wider text-slate-600">
                             <span>Name</span>
                             <span>Account No.</span>
                             <span className="text-right">Net Paid</span>
                           </div>
-                          <div className="divide-y divide-white/5">
+                          <div className="divide-y divide-slate-200">
                             {filteredWithdrawals.map((item) => {
                               const linkedUser = getLinkedUser(item.userId);
                               const displayName =
@@ -2587,7 +2607,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                   key={item.id}
                                   className="grid grid-cols-[1.2fr_1.3fr_0.9fr] gap-2 items-center px-3.5 py-3"
                                 >
-                                  <span className="text-[11px] font-bold text-white truncate">
+                                  <span className="text-[11px] font-bold text-slate-900 truncate">
                                     {displayName}
                                   </span>
                                   <button
@@ -2598,7 +2618,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                         WebApp.HapticFeedback.selectionChanged();
                                       }
                                     }}
-                                    className="text-left text-[11px] font-mono font-bold text-amber-300 truncate cursor-pointer hover:text-amber-200"
+                                    className="text-left text-[11px] font-mono font-bold text-blue-700 truncate cursor-pointer hover:text-blue-700"
                                     title="Tap to copy account number"
                                   >
                                     {acctNum}
@@ -2606,7 +2626,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                   <span
                                     className={cn(
                                       "text-[11px] font-black font-mono text-right whitespace-nowrap",
-                                      withdrawalFilter === 'approved' ? "text-emerald-400" : "text-rose-400"
+                                      withdrawalFilter === 'approved' ? "text-emerald-700" : "text-rose-700"
                                     )}
                                   >
                                     ETB {netPaid.toLocaleString(undefined, { maximumFractionDigits: 0 })}
@@ -2620,22 +2640,22 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     }
 
                     return filteredWithdrawals.map(item => (
-                   <div key={item.id} className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-5 backdrop-blur-md">
+                   <div key={item.id} className="bg-white border border-slate-200 rounded-[32px] p-5 backdrop-blur-md">
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-3">
                           <Wallet className="text-rose-500" size={20} />
                           <div>
-                            <p className="text-sm font-black italic text-white">ETB {item.amount.toLocaleString()}</p>
-                            <p className="text-[9px] font-black text-gray-500 uppercase tracking-widest">{item.wallet} WALLET</p>
+                            <p className="text-sm font-black italic text-slate-900">ETB {item.amount.toLocaleString()}</p>
+                            <p className="text-[9px] font-black text-slate-600 uppercase tracking-widest">{item.wallet} WALLET</p>
                              <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                               <p className="text-[8px] font-black uppercase text-amber-500 tracking-wider">Requested:</p>
+                               <p className="text-[8px] font-black uppercase text-blue-700 tracking-wider">Requested:</p>
                                {(() => {
                                  const reqDate = item.timestamp?.toDate ? item.timestamp.toDate() : (item.timestamp ? new Date(item.timestamp) : null);
                                  const formattedReq = reqDate 
                                    ? reqDate.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
                                    : null;
                                  return (
-                                   <span className="text-[8px] font-bold text-slate-200 font-mono bg-[#0A0F1E]/80 border border-white/5 px-2 py-0.5 rounded-full leading-none">
+                                   <span className="text-[8px] font-bold text-slate-800 font-mono bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-full leading-none">
                                      {formattedReq || 'Pending Timestamp'}
                                    </span>
                                  );
@@ -2644,37 +2664,37 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           </div>
                         </div>
                         <div className="text-right">
-                          <p className="text-[10px] font-black text-amber-500 italic">{item.bankName || item.method || getLinkedUser(item.userId)?.bankDetails?.bankName}</p>
-                          <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">{item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber}</p>
+                          <p className="text-[10px] font-black text-blue-700 italic">{item.bankName || item.method || getLinkedUser(item.userId)?.bankDetails?.bankName}</p>
+                          <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">{item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber}</p>
                         </div>
                       </div>
 
                       {/* Income Wallet Tax Breakdown Box */}
                       {((item.wallet || '').toUpperCase() === 'INCOME') && (
-                        <div className="mb-3.5 p-3.5 bg-blue-500/10 border border-blue-500/20 rounded-2xl flex items-center justify-between">
+                        <div className="mb-3.5 p-3.5 bg-blue-50 border border-blue-200 rounded-2xl flex items-center justify-between">
                           <div>
-                            <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest leading-none mb-1">Income Tax Deduction (10%)</p>
-                            <p className="text-[8px] text-gray-400 uppercase tracking-widest leading-none">Standard Admin Fee Deducted</p>
+                            <p className="text-[10px] font-black text-blue-700 uppercase tracking-widest leading-none mb-1">Income Tax Deduction (10%)</p>
+                            <p className="text-[8px] text-slate-600 uppercase tracking-widest leading-none">Standard Admin Fee Deducted</p>
                           </div>
                           <div className="text-right">
-                            <p className="text-[10px] font-bold text-gray-400 font-mono">Tax: -ETB {(item.amount * 0.1).toFixed(0)}</p>
-                            <p className="text-xs font-black text-emerald-400 italic mt-0.5">Net Payable: ETB {(item.amount * 0.9).toFixed(0)}</p>
+                            <p className="text-[10px] font-bold text-slate-600 font-mono">Tax: -ETB {(item.amount * 0.1).toFixed(0)}</p>
+                            <p className="text-xs font-black text-emerald-700 italic mt-0.5">Net Payable: ETB {(item.amount * 0.9).toFixed(0)}</p>
                           </div>
                         </div>
                       )}
 
                       {/* Destination account for this withdrawal */}
-                      <div className="mb-3.5 p-3.5 bg-rose-500/5 border border-rose-500/15 rounded-2xl space-y-2.5">
-                        <p className="text-[8px] font-black text-rose-400 uppercase tracking-widest leading-none">Destination Bank Account (Withdrawal Request)</p>
+                      <div className="mb-3.5 p-3.5 bg-rose-50 border border-rose-500/15 rounded-2xl space-y-2.5">
+                        <p className="text-[8px] font-black text-rose-700 uppercase tracking-widest leading-none">Destination Bank Account (Withdrawal Request)</p>
                         <div className="grid grid-cols-2 gap-3 text-xs leading-none">
                           <div>
-                            <span className="text-[8px] text-gray-400 block uppercase font-mono mt-0.5 mb-1">Target Bank Name</span>
-                            <span className="font-bold text-white uppercase italic">{item.bankName || item.method || getLinkedUser(item.userId)?.bankDetails?.bankName || 'N/A'}</span>
+                            <span className="text-[8px] text-slate-600 block uppercase font-mono mt-0.5 mb-1">Target Bank Name</span>
+                            <span className="font-bold text-slate-900 uppercase italic">{item.bankName || item.method || getLinkedUser(item.userId)?.bankDetails?.bankName || 'N/A'}</span>
                           </div>
                           <div>
-                            <span className="text-[8px] text-gray-400 block uppercase font-mono mt-0.5 mb-1">Target Account Number</span>
+                            <span className="text-[8px] text-slate-600 block uppercase font-mono mt-0.5 mb-1">Target Account Number</span>
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-mono text-amber-500 font-black">
+                              <span className="font-mono text-blue-700 font-black">
                                 {item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber || 'N/A'}
                               </span>
                               {(item.accountNumber || getLinkedUser(item.userId)?.bankDetails?.accountNumber) && (
@@ -2686,7 +2706,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                     setSuccessToast(`Copied account number: ${acct}`);
                                     setTimeout(() => setSuccessToast(null), 2000);
                                   }}
-                                  className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-[9px] font-black uppercase cursor-pointer"
+                                  className="px-1.5 py-0.5 rounded bg-blue-100 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[9px] font-black uppercase cursor-pointer"
                                 >
                                   Copy
                                 </button>
@@ -2694,8 +2714,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                             </div>
                           </div>
                           <div className="col-span-2">
-                            <span className="text-[8px] text-gray-400 block uppercase font-mono mt-0.5 mb-1">Destination Holder Name</span>
-                            <span className="font-bold text-white uppercase italic">{item.accountName || getLinkedUser(item.userId)?.bankDetails?.accountName || 'N/A'}</span>
+                            <span className="text-[8px] text-slate-600 block uppercase font-mono mt-0.5 mb-1">Destination Holder Name</span>
+                            <span className="font-bold text-slate-900 uppercase italic">{item.accountName || getLinkedUser(item.userId)?.bankDetails?.accountName || 'N/A'}</span>
                           </div>
                         </div>
                       </div>
@@ -2705,23 +2725,23 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         return (
                           <div className="space-y-3 mb-4">
                             {/* Profile Details link */}
-                            <div className="p-3.5 bg-amber-500/5 border border-amber-500/10 rounded-2xl space-y-2.5">
-                              <p className="text-[8px] font-black text-amber-500 uppercase tracking-widest leading-none">Registered Account Profile Link</p>
+                            <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl space-y-2.5">
+                              <p className="text-[8px] font-black text-blue-700 uppercase tracking-widest leading-none">Registered Account Profile Link</p>
                               <div className="grid grid-cols-2 gap-3 text-xs leading-none">
                                 <div>
-                                  <span className="text-[8px] text-gray-500 block uppercase font-black tracking-tight mb-1">Registered User Name</span>
-                                  <span className="font-bold text-white uppercase italic">{linkedUser?.fullName || 'Anonymous User'}</span>
+                                  <span className="text-[8px] text-slate-600 block uppercase font-black tracking-tight mb-1">Registered User Name</span>
+                                  <span className="font-bold text-slate-900 uppercase italic">{linkedUser?.fullName || 'Anonymous User'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-[8px] text-gray-500 block uppercase font-black tracking-tight mb-1">Phone / Login ID</span>
-                                  <span className="font-mono text-gray-300 font-bold">{linkedUser?.phoneNumber || item.userId || 'N/A'}</span>
+                                  <span className="text-[8px] text-slate-600 block uppercase font-black tracking-tight mb-1">Phone / Login ID</span>
+                                  <span className="font-mono text-slate-700 font-bold">{linkedUser?.phoneNumber || item.userId || 'N/A'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-[8px] text-gray-500 block uppercase font-black tracking-tight mb-1">Join Password</span>
-                                  <span className="font-mono text-amber-500 font-black">{linkedUser?.password || 'N/A'}</span>
+                                  <span className="text-[8px] text-slate-600 block uppercase font-black tracking-tight mb-1">Join Password</span>
+                                  <span className="font-mono text-blue-700 font-black">{linkedUser?.password || 'N/A'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-[8px] text-gray-500 block uppercase font-black tracking-tight mb-1">Payment Secret Pass</span>
+                                  <span className="text-[8px] text-slate-600 block uppercase font-black tracking-tight mb-1">Payment Secret Pass</span>
                                   <span className="font-mono text-pink-400 font-semibold">
                                     {linkedUser?.bankDetails?.paymentPassword || linkedUser?.paymentPassword || 'N/A'}
                                   </span>
@@ -2730,20 +2750,20 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                             </div>
 
                             {/* Registered Bank Account details */}
-                            <div className="p-3.5 bg-blue-500/5 border border-blue-500/10 rounded-2xl space-y-2.5">
-                              <p className="text-[8px] font-black text-blue-400 uppercase tracking-widest leading-none">Registered Bank Account (Saved in Profile)</p>
+                            <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl space-y-2.5">
+                              <p className="text-[8px] font-black text-blue-700 uppercase tracking-widest leading-none">Registered Bank Account (Saved in Profile)</p>
                               <div className="grid grid-cols-2 gap-3 text-xs leading-none">
                                 <div>
-                                  <span className="text-[8px] text-gray-500 block uppercase font-black tracking-tight mb-1">Registered Bank</span>
-                                  <span className="font-bold text-white uppercase italic">{linkedUser?.bankDetails?.bankName || 'Not Linked'}</span>
+                                  <span className="text-[8px] text-slate-600 block uppercase font-black tracking-tight mb-1">Registered Bank</span>
+                                  <span className="font-bold text-slate-900 uppercase italic">{linkedUser?.bankDetails?.bankName || 'Not Linked'}</span>
                                 </div>
                                 <div>
-                                  <span className="text-[8px] text-gray-500 block uppercase font-black tracking-tight mb-1">Registered Account Number</span>
-                                  <span className="font-mono text-gray-300 font-bold">{linkedUser?.bankDetails?.accountNumber || '•••• •••• ••••'}</span>
+                                  <span className="text-[8px] text-slate-600 block uppercase font-black tracking-tight mb-1">Registered Account Number</span>
+                                  <span className="font-mono text-slate-700 font-bold">{linkedUser?.bankDetails?.accountNumber || '•••• •••• ••••'}</span>
                                 </div>
                                 <div className="col-span-2">
-                                  <span className="text-[8px] text-gray-500 block uppercase font-black tracking-tight mb-1">Registered Account Holder Name</span>
-                                  <span className="font-bold text-white uppercase italic">{linkedUser?.bankDetails?.accountName || 'Not Provided'}</span>
+                                  <span className="text-[8px] text-slate-600 block uppercase font-black tracking-tight mb-1">Registered Account Holder Name</span>
+                                  <span className="font-bold text-slate-900 uppercase italic">{linkedUser?.bankDetails?.accountName || 'Not Provided'}</span>
                                 </div>
                               </div>
                             </div>
@@ -2755,8 +2775,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           <div className={cn(
                             "py-3.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-center border font-mono w-full",
                             (item.status || 'pending').toLowerCase() === 'approved' || (item.status || 'pending').toLowerCase() === 'successful'
-                              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                              : "bg-rose-500/10 border-rose-500/20 text-rose-500"
+                              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                              : "bg-rose-50 border-rose-200 text-rose-500"
                           )}>
                             Status: {item.status.toUpperCase()}
                           </div>
@@ -2775,7 +2795,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               "w-full py-2.5 rounded-xl text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-1.5 transition-all text-center",
                               confirmDeleteId === item.id
                                 ? "bg-rose-600 text-white animate-pulse"
-                                : "bg-white/5 hover:bg-[#EF4444]/10 text-gray-400 hover:text-rose-400 border border-white/5 hover:border-rose-500/30"
+                                : "bg-slate-100 hover:bg-[#EF4444]/10 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200"
                             )}
                           >
                             <Trash2 size={12} className="shrink-0" />
@@ -2785,9 +2805,9 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       ) : (
                         <div className="space-y-2 w-full">
                           {(item.status || '').toLowerCase() === 'tax_submitted' && (
-                            <div className="p-2.5 bg-amber-500/15 border border-amber-500/30 rounded-xl text-[10px] font-bold text-amber-200 flex items-center justify-between gap-2">
-                              <span>Tax FT Submitted: <strong className="font-mono text-white">{item.taxFtCode || item.taxReference || 'Pending ref'}</strong></span>
-                              <span className="px-1.5 py-0.5 bg-amber-500/20 rounded text-[9px] font-black">READY</span>
+                            <div className="p-2.5 bg-blue-100 border border-blue-200 rounded-xl text-[10px] font-bold text-blue-700 flex items-center justify-between gap-2">
+                              <span>Tax FT Submitted: <strong className="font-mono text-slate-900">{item.taxFtCode || item.taxReference || 'Pending ref'}</strong></span>
+                              <span className="px-1.5 py-0.5 bg-blue-100 rounded text-[9px] font-black">READY</span>
                             </div>
                           )}
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
@@ -2795,7 +2815,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               type="button"
                               onClick={() => handleRejectWithdrawal(item.id)}
                               disabled={processingId === item.id}
-                              className="py-3 bg-rose-600/20 border border-rose-600/20 text-rose-400 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                              className="py-3 bg-rose-600/20 border border-rose-600/20 text-rose-700 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
                             >
                               {processingId === item.id ? '...' : 'Reject & Refund Payout'}
                             </button>
@@ -2803,7 +2823,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               type="button"
                               onClick={() => handleAutoSignWithdrawal(item)}
                               disabled={processingId === item.id}
-                              className="py-3 bg-amber-500/25 border border-amber-500/40 text-amber-200 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                              className="py-3 bg-blue-100 border border-blue-200 text-blue-700 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
                             >
                               Auto-Sign Tax Code
                             </button>
@@ -2811,7 +2831,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               type="button"
                               onClick={() => handleApproveWithdrawal(item.id)}
                               disabled={processingId === item.id}
-                              className="py-3 bg-emerald-600 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all text-[#0A0F1E] disabled:opacity-50 cursor-pointer"
+                              className="py-3 bg-emerald-600 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all text-white disabled:opacity-50 cursor-pointer"
                             >
                               {processingId === item.id ? 'Processing...' : 'Mark Payout Complete'}
                             </button>
@@ -2822,6 +2842,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     ));
                   })()}
                 </div>
+                )}
               </div>
             )}
 
@@ -2831,38 +2852,38 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
             {activeTab === 'TASKS' && (
               <div className="space-y-6">
                 {/* Upload Form Card */}
-                <div className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl" />
+                <div className="bg-white border border-slate-200 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-full blur-2xl" />
                   <div className="flex items-center gap-2 mb-4">
-                    <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
                       <Film size={18} />
                     </div>
                     <div>
-                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-white">Add New Book Rating Task</h4>
-                      <p className="text-[8px] font-black tracking-widest text-gray-500 uppercase">Instantly Add to Book Catalog</p>
+                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-slate-900">Add New Book Rating Task</h4>
+                      <p className="text-[8px] font-black tracking-widest text-slate-600 uppercase">Instantly Add to Book Catalog</p>
                     </div>
                   </div>
 
                   <form onSubmit={handleUploadTask} className="space-y-4">
                     <div className="space-y-1">
-                      <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block ml-1">Book Title</label>
+                      <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest block ml-1">Book Title</label>
                       <input 
                         type="text"
                         value={taskTitle}
                         onChange={(e) => setTaskTitle(e.target.value)}
                         placeholder="e.g. Atomic Habits — James Clear"
                         required
-                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-xs font-bold text-white focus:border-amber-500 outline-none transition-colors"
+                        className="w-full bg-slate-100 border border-slate-200 rounded-2xl px-4 py-3.5 text-xs font-bold text-slate-900 focus:border-blue-600 outline-none transition-colors"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block ml-1">Job Target Level</label>
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest block ml-1">Job Target Level</label>
                         <select 
                           value={taskLevel}
                           onChange={(e) => setTaskLevel(e.target.value)}
-                          className="w-full bg-[#0E1322] border border-white/10 rounded-2xl px-4 py-3.5 text-xs font-bold text-white focus:border-amber-500 outline-none transition-colors"
+                          className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3.5 text-xs font-bold text-slate-900 focus:border-blue-600 outline-none transition-colors"
                         >
                           <option value="ALL">ALL LEVELS</option>
                           <option value="INTERN">INTERN</option>
@@ -2880,35 +2901,35 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block ml-1">Rating Reward (ETB)</label>
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest block ml-1">Rating Reward (ETB)</label>
                         <input 
                           type="number"
                           step="0.01"
                           value={taskCommission}
                           onChange={(e) => setTaskCommission(e.target.value)}
                           placeholder="e.g. 26.00"
-                          className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-xs font-bold text-white focus:border-amber-500 outline-none transition-colors"
+                          className="w-full bg-slate-100 border border-slate-200 rounded-2xl px-4 py-3.5 text-xs font-bold text-slate-900 focus:border-blue-600 outline-none transition-colors"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block ml-1">Book Cover Image URL</label>
+                      <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest block ml-1">Book Cover Image URL</label>
                       <input 
                         type="text"
                         value={taskUrl}
                         onChange={(e) => setTaskUrl(e.target.value)}
                         placeholder="e.g. https://covers.openlibrary.org/b/id/..."
                         required
-                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-xs font-bold text-white focus:border-amber-500 outline-none transition-colors"
+                        className="w-full bg-slate-100 border border-slate-200 rounded-2xl px-4 py-3.5 text-xs font-bold text-slate-900 focus:border-blue-600 outline-none transition-colors"
                       />
-                      <span className="text-[8px] font-bold text-gray-500 uppercase block ml-1">Add unlimited book covers for users to rate and review daily.</span>
+                      <span className="text-[8px] font-bold text-slate-600 uppercase block ml-1">Add unlimited book covers for users to rate and review daily.</span>
                     </div>
 
                     <button 
                       type="submit"
                       disabled={isUploadingTask}
-                      className="w-full bg-amber-500 text-[#0A0F1E] py-4 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-all shadow-lg hover:shadow-amber-500/10 disabled:opacity-50 flex items-center justify-center gap-2"
+                      className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-all shadow-lg hover:shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                       {isUploadingTask ? (
                         <>
@@ -2927,25 +2948,25 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
                 {/* Uploaded List header */}
                 <div className="flex justify-between items-center px-2 mt-2">
-                  <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em]">Active Task Streams ({createdTasks.length})</h4>
+                  <h4 className="text-[10px] font-black uppercase text-slate-600 tracking-[0.2em]">Active Task Streams ({createdTasks.length})</h4>
                 </div>
 
                 {/* Tasks List */}
                 <div className="space-y-3">
                   {createdTasks.length === 0 ? (
-                    <div className="bg-[#12182B]/30 border border-dashed border-white/5 rounded-3xl p-10 text-center opacity-40 uppercase font-black text-[9px] tracking-widest">
+                    <div className="bg-slate-50 border border-dashed border-slate-200 rounded-3xl p-10 text-center opacity-40 uppercase font-black text-[9px] tracking-widest">
                       No book rating tasks uploaded yet
                     </div>
                   ) : (
                     createdTasks.map((task) => (
-                      <div key={task.id} className="bg-[#12182B]/60 border border-white/5 rounded-[28px] p-5 flex items-start gap-4 backdrop-blur-md">
+                      <div key={task.id} className="bg-white border border-slate-200 rounded-[28px] p-5 flex items-start gap-4 backdrop-blur-md">
                         <div 
                           onClick={() => {
                             WebApp.HapticFeedback.impactOccurred('light');
                             setPreviewVideoUrl(task.url);
                             setPreviewVideoTitle(task.title);
                           }}
-                          className="w-12 h-12 bg-amber-500/10 hover:bg-amber-500/20 active:scale-95 transition-all rounded-2xl text-amber-500 flex flex-col items-center justify-center flex-shrink-0 border border-amber-500/20 cursor-pointer"
+                          className="w-12 h-12 bg-blue-50 hover:bg-blue-100 active:scale-95 transition-all rounded-2xl text-blue-700 flex flex-col items-center justify-center flex-shrink-0 border border-blue-200 cursor-pointer"
                           title="Preview Book Rating Task"
                         >
                           <Play size={18} className="fill-amber-500 animate-pulse" />
@@ -2960,22 +2981,22 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           title="Preview Book Rating Task"
                         >
                           <div className="flex items-center gap-2 flex-wrap">
-                             <span className="text-[8px] font-black bg-amber-500 text-[#0A0F1E] px-2 py-0.5 rounded-full uppercase tracking-widest leading-none">
+                             <span className="text-[8px] font-black bg-blue-600 text-white px-2 py-0.5 rounded-full uppercase tracking-widest leading-none">
                                {task.level || 'ALL'}
                              </span>
-                             <span className="text-[8.5px] font-black text-emerald-400 uppercase tracking-widest">
+                             <span className="text-[8.5px] font-black text-emerald-700 uppercase tracking-widest">
                                +ETB {Number(task.commission || 0).toFixed(2)}
                              </span>
                           </div>
-                          <h5 className="text-[12px] font-black text-white uppercase tracking-tight leading-snug">{task.title}</h5>
-                          <p className="text-[9px] text-gray-500 truncate font-mono">{task.url}</p>
+                          <h5 className="text-[12px] font-black text-slate-900 uppercase tracking-tight leading-snug">{task.title}</h5>
+                          <p className="text-[9px] text-slate-600 truncate font-mono">{task.url}</p>
                         </div>
                         <button 
                           onClick={() => {
                             WebApp.HapticFeedback.notificationOccurred('warning');
                             setDeletingTaskId(task.id);
                           }}
-                          className="p-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 rounded-xl transition-all self-center active:scale-95 flex-shrink-0"
+                          className="p-3 bg-rose-50 hover:bg-rose-50 text-rose-700 rounded-xl transition-all self-center active:scale-95 flex-shrink-0"
                           title="Delete Book Rating Task"
                         >
                           <Trash2 size={16} />
@@ -2990,21 +3011,21 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
             {activeTab === 'ADS' && (
               <div id="admin-ads-section" className="space-y-6 relative z-10">
                 {/* Upload New Ad Card */}
-                <div className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl" />
+                <div className="bg-white border border-slate-200 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-full blur-2xl" />
                   <div className="flex items-center gap-2 mb-4">
-                    <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
                       <Image size={18} />
                     </div>
                     <div>
-                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-white">Upload Advertisement Image</h4>
-                      <p className="text-[8px] font-black tracking-widest text-gray-500 uppercase">Will be displayed on Home Tab</p>
+                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-slate-900">Upload Advertisement Image</h4>
+                      <p className="text-[8px] font-black tracking-widest text-slate-600 uppercase">Will be displayed on Home Tab</p>
                     </div>
                   </div>
 
                   <form onSubmit={handleUploadAd} className="space-y-4">
                     <div className="space-y-2">
-                      <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest block ml-1">Advertisement Banner Image</label>
+                      <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest block ml-1">Advertisement Banner Image</label>
                       <div className="relative">
                         <input 
                           type="file" 
@@ -3015,26 +3036,26 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         />
                         <label 
                           htmlFor="ad-gallery-file-input"
-                          className="flex flex-col items-center justify-center p-8 bg-white/5 border border-dashed border-white/10 hover:border-amber-500/50 rounded-2xl cursor-pointer hover:bg-white/10 transition-all text-center min-h-[120px] relative overflow-hidden group"
+                          className="flex flex-col items-center justify-center p-8 bg-slate-100 border border-dashed border-slate-200 hover:border-blue-200 rounded-2xl cursor-pointer hover:bg-slate-100 transition-all text-center min-h-[120px] relative overflow-hidden group"
                         >
                           {selectedAdFileBase64 ? (
                             <div className="space-y-2 w-full">
                               <img 
                                 src={selectedAdFileBase64} 
                                 alt="Preview" 
-                                className="max-h-36 object-contain rounded-xl border border-white/10 mx-auto"
+                                className="max-h-36 object-contain rounded-xl border border-slate-200 mx-auto"
                               />
-                              <p className="text-[9px] font-medium text-amber-500 truncate max-w-xs mx-auto">Selected: {selectedAdFileName || 'Image File'}</p>
-                              <p className="text-[8px] font-black uppercase text-gray-500 tracking-widest">Click to choose another image</p>
+                              <p className="text-[9px] font-medium text-blue-700 truncate max-w-xs mx-auto">Selected: {selectedAdFileName || 'Image File'}</p>
+                              <p className="text-[8px] font-black uppercase text-slate-600 tracking-widest">Click to choose another image</p>
                             </div>
                           ) : (
                             <div className="space-y-2">
-                              <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-gray-400 group-hover:text-amber-500 group-hover:bg-amber-500/10 transition-all mx-auto">
+                              <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 group-hover:text-blue-700 group-hover:bg-blue-50 transition-all mx-auto">
                                 <Image size={20} />
                               </div>
                               <div>
-                                <p className="text-xs font-bold text-gray-300">Click to Select From Gallery</p>
-                                <p className="text-[8px] text-gray-500 font-bold uppercase tracking-wider mt-0.5">Supports PNG, JPG, JPEG, WEBP</p>
+                                <p className="text-xs font-bold text-slate-700">Click to Select From Gallery</p>
+                                <p className="text-[8px] text-slate-600 font-bold uppercase tracking-wider mt-0.5">Supports PNG, JPG, JPEG, WEBP</p>
                               </div>
                             </div>
                           )}
@@ -3045,7 +3066,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     <button 
                       type="submit" 
                       disabled={isUploadingAd || !selectedAdFileBase64}
-                      className="w-full py-4 bg-amber-500 hover:bg-amber-400 text-[#0A0F1E] rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-md shadow-amber-500/10 flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
+                      className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
                     >
                       {isUploadingAd ? (
                         <>
@@ -3064,19 +3085,19 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
                 {/* Ads Header */}
                 <div className="flex justify-between items-center px-2 mt-2">
-                  <h4 className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em]">Active Advertisement Images ({advertisements.length})</h4>
+                  <h4 className="text-[10px] font-black uppercase text-slate-600 tracking-[0.2em]">Active Advertisement Images ({advertisements.length})</h4>
                 </div>
 
                 {/* Ads List Grid */}
                 {advertisements.length === 0 ? (
-                  <div className="bg-[#12182B]/30 border border-dashed border-white/5 rounded-3xl p-10 text-center opacity-40 uppercase font-black text-[9px] tracking-widest">
+                  <div className="bg-slate-50 border border-dashed border-slate-200 rounded-3xl p-10 text-center opacity-40 uppercase font-black text-[9px] tracking-widest">
                     No active advertisements uploaded
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-4">
                     {advertisements.map((ad) => (
-                      <div key={ad.id} className="bg-[#12182B]/60 border border-white/5 rounded-[28px] overflow-hidden backdrop-blur-md flex flex-col md:flex-row p-4 gap-4 items-center">
-                        <div className="w-24 h-16 rounded-xl bg-[#0F1322] overflow-hidden shrink-0 border border-white/5">
+                      <div key={ad.id} className="bg-white border border-slate-200 rounded-[28px] overflow-hidden backdrop-blur-md flex flex-col md:flex-row p-4 gap-4 items-center">
+                        <div className="w-24 h-16 rounded-xl bg-slate-100 overflow-hidden shrink-0 border border-slate-200">
                           <img 
                             src={ad.imageUrl} 
                             alt="Advertisement" 
@@ -3085,8 +3106,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           />
                         </div>
                         <div className="flex-1 min-w-0 pr-2">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-wider mb-1">Ad Stream Reference</p>
-                          <p className="text-[9px] font-mono text-gray-500 break-all truncate" title={ad.imageUrl}>{ad.imageUrl}</p>
+                          <p className="text-[10px] font-black uppercase text-slate-600 tracking-wider mb-1">Ad Stream Reference</p>
+                          <p className="text-[9px] font-mono text-slate-600 break-all truncate" title={ad.imageUrl}>{ad.imageUrl}</p>
                         </div>
                         <button 
                           onClick={() => {
@@ -3104,8 +3125,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           className={cn(
                             "px-4 py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 self-center",
                             confirmingAdId === ad.id 
-                              ? "bg-amber-500 text-[#0f172a] hover:bg-amber-400 font-extrabold animate-pulse" 
-                              : "bg-rose-500/10 hover:bg-rose-500/20 text-rose-500"
+                              ? "bg-blue-600 text-white hover:bg-blue-700 font-extrabold animate-pulse" 
+                              : "bg-rose-50 hover:bg-rose-50 text-rose-700"
                           )}
                         >
                           {deletingAdId === ad.id ? (
@@ -3127,15 +3148,15 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
             {activeTab === 'PAYMENTS' && (
               <div id="admin-payments-section" className="space-y-6 relative z-10">
                 <ReceivingAccountsAndPricingDesk />
-                <div className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden animate-fade-in">
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/5 rounded-full blur-2xl" />
+                <div className="bg-white border border-slate-200 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden animate-fade-in">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-full blur-2xl" />
                   <div className="flex items-center gap-2 mb-6">
-                    <div className="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center">
                       <Wallet size={18} />
                     </div>
                     <div>
-                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-white">Rechargeable Wallets Setup</h4>
-                      <p className="text-[8px] font-black tracking-widest text-gray-400 uppercase">Edit payment coordinates displayed to users in Recharge Modal</p>
+                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-slate-900">Rechargeable Wallets Setup</h4>
+                      <p className="text-[8px] font-black tracking-widest text-slate-600 uppercase">Edit payment coordinates displayed to users in Recharge Modal</p>
                     </div>
                   </div>
 
@@ -3167,66 +3188,66 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     className="space-y-6"
                   >
                     {/* Telebirr Configuration Card */}
-                    <div className="bg-white/5 border border-white/5 p-5 rounded-2xl space-y-4">
-                      <div className="flex items-center gap-2 pb-2 border-b border-white/5">
+                    <div className="bg-slate-100 border border-slate-200 p-5 rounded-2xl space-y-4">
+                      <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
                         <span className="w-6 h-6 rounded-md bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black font-sans">TB</span>
-                        <h5 className="text-[10px] font-black uppercase tracking-wider text-emerald-400">Telebirr Wallet Coordinates</h5>
+                        <h5 className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Telebirr Wallet Coordinates</h5>
                       </div>
                       
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1">
-                          <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Wallet Number (Account)</label>
+                          <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Wallet Number (Account)</label>
                           <input 
                             type="text"
                             value={telebirrAccount}
                             onChange={(e) => setTelebirrAccount(e.target.value)}
                             placeholder="e.g. 0926193920"
                             required
-                            className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-emerald-500 rounded-xl text-xs text-white uppercase focus:outline-none transition-all placeholder:text-gray-400"
+                            className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-emerald-500 rounded-xl text-xs text-slate-900 uppercase focus:outline-none transition-all placeholder:text-slate-600"
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Account Holder Name</label>
+                          <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Account Holder Name</label>
                           <input 
                             type="text"
                             value={telebirrHolder}
                             onChange={(e) => setTelebirrHolder(e.target.value)}
                             placeholder="e.g. Leykun"
                             required
-                            className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-emerald-500 rounded-xl text-xs text-white uppercase focus:outline-none transition-all placeholder:text-gray-400"
+                            className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-emerald-500 rounded-xl text-xs text-slate-900 uppercase focus:outline-none transition-all placeholder:text-slate-600"
                           />
                         </div>
                       </div>
                     </div>
 
                     {/* CBE Configuration Card */}
-                    <div className="bg-white/5 border border-white/5 p-5 rounded-2xl space-y-4">
-                      <div className="flex items-center gap-2 pb-2 border-b border-white/5">
+                    <div className="bg-slate-100 border border-slate-200 p-5 rounded-2xl space-y-4">
+                      <div className="flex items-center gap-2 pb-2 border-b border-slate-200">
                         <span className="w-6 h-6 rounded-md bg-purple-600 text-white flex items-center justify-center text-[10px] font-black font-sans">CBE</span>
-                        <h5 className="text-[10px] font-black uppercase tracking-wider text-purple-400">Commercial Bank of Ethiopia (CBE) Birr</h5>
+                        <h5 className="text-[10px] font-black uppercase tracking-wider text-indigo-700">Commercial Bank of Ethiopia (CBE) Birr</h5>
                       </div>
                       
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1">
-                          <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Bank Account Number</label>
+                          <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Bank Account Number</label>
                           <input 
                             type="text"
                             value={cbeAccount}
                             onChange={(e) => setCbeAccount(e.target.value)}
                             placeholder="e.g. 1000419524747"
                             required
-                            className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-purple-500 rounded-xl text-xs text-white uppercase focus:outline-none transition-all placeholder:text-gray-400"
+                            className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-purple-500 rounded-xl text-xs text-slate-900 uppercase focus:outline-none transition-all placeholder:text-slate-600"
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Account Holder Name</label>
+                          <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Account Holder Name</label>
                           <input 
                             type="text"
                             value={cbeHolder}
                             onChange={(e) => setCbeHolder(e.target.value)}
                             placeholder="e.g. Leykun Jemaneh"
                             required
-                            className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-purple-500 rounded-xl text-xs text-white uppercase focus:outline-none transition-all placeholder:text-gray-400"
+                            className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-purple-500 rounded-xl text-xs text-slate-900 uppercase focus:outline-none transition-all placeholder:text-slate-600"
                           />
                         </div>
                       </div>
@@ -3265,15 +3286,15 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                   onRefresh={fetchAdminData}
                 />
                 {/* Create Promo Code Card */}
-                <div className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl" />
+                <div className="bg-white border border-slate-200 rounded-[32px] p-6 backdrop-blur-md relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-full blur-2xl" />
                   <div className="flex items-center gap-2 mb-6">
-                    <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
                       <Gift size={18} />
                     </div>
                     <div>
-                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-white">Generate Promo Codes</h4>
-                      <p className="text-[8px] font-black tracking-widest text-gray-400 uppercase">Create custom or auto-generated codes for Gift Box and Lucky Wheel</p>
+                      <h4 className="text-sm font-black italic uppercase tracking-tighter text-slate-900">Generate Promo Codes</h4>
+                      <p className="text-[8px] font-black tracking-widest text-slate-600 uppercase">Create custom or auto-generated codes for Gift Box and Lucky Wheel</p>
                     </div>
                   </div>
 
@@ -3281,7 +3302,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Code String Input */}
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Promo Code String</label>
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Promo Code String</label>
                         <div className="flex gap-2">
                           <input 
                             type="text"
@@ -3289,7 +3310,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                             onChange={(e) => setNewCodeString(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                             placeholder="e.g. WELCOME2026"
                             required
-                            className="flex-1 px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-amber-500 rounded-xl text-xs text-white uppercase focus:outline-none transition-all placeholder:text-gray-500 font-mono tracking-wider"
+                            className="flex-1 px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-blue-600 rounded-xl text-xs text-slate-900 uppercase focus:outline-none transition-all placeholder:text-slate-600 font-mono tracking-wider"
                           />
                           <button
                             type="button"
@@ -3297,7 +3318,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               const randomStr = 'EARN' + Math.random().toString(36).substring(2, 8).toUpperCase();
                               setNewCodeString(randomStr);
                             }}
-                            className="px-3 bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 text-amber-500 font-black rounded-xl text-[9px] uppercase tracking-wider active:scale-[0.98] transition-all"
+                            className="px-3 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 font-black rounded-xl text-[9px] uppercase tracking-wider active:scale-[0.98] transition-all"
                           >
                             Auto
                           </button>
@@ -3306,7 +3327,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
                       {/* Code Type Select */}
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Campaign Type</label>
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Campaign Type</label>
                         <select
                           value={newCodeType}
                           onChange={(e) => {
@@ -3318,7 +3339,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                               setNewCodeAmount('100'); // 100 ETB by default
                             }
                           }}
-                          className="w-full px-4 py-3 bg-[#0c1020] border border-white/10 focus:border-amber-500 rounded-xl text-xs text-white uppercase focus:outline-none transition-all"
+                          className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-blue-600 rounded-xl text-xs text-slate-900 uppercase focus:outline-none transition-all"
                         >
                           <option value="gift_box">Gift Box (ETB Reward)</option>
                           <option value="lucky_wheel">Lucky Wheel (Free Spin)</option>
@@ -3329,7 +3350,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Amount Input */}
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">
                           {newCodeType === 'gift_box' ? 'ETB Reward Amount' : 'Number of Free Spins'}
                         </label>
                         <input 
@@ -3339,13 +3360,13 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           placeholder={newCodeType === 'gift_box' ? "e.g. 150" : "e.g. 1"}
                           min="1"
                           required
-                          className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-amber-500 rounded-xl text-xs text-white focus:outline-none transition-all"
+                          className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-blue-600 rounded-xl text-xs text-slate-900 focus:outline-none transition-all"
                         />
                       </div>
 
                       {/* Max Uses Input */}
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Max Uses (Per-Code Global Limit)</label>
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Max Uses (Per-Code Global Limit)</label>
                         <input 
                           type="number"
                           value={newCodeMaxUses}
@@ -3353,7 +3374,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           placeholder="e.g. 1 (Single Use)"
                           min="1"
                           required
-                          className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-amber-500 rounded-xl text-xs text-white focus:outline-none transition-all"
+                          className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-blue-600 rounded-xl text-xs text-slate-900 focus:outline-none transition-all"
                         />
                       </div>
                     </div>
@@ -3361,7 +3382,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Max Uses Per User */}
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Max Uses Per User (Claims per Account)</label>
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Max Uses Per User (Claims per Account)</label>
                         <input 
                           type="number"
                           value={newCodeMaxUsesPerUser}
@@ -3369,19 +3390,19 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                           placeholder="e.g. 1 (Default)"
                           min="1"
                           required
-                          className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-amber-500 rounded-xl text-xs text-white focus:outline-none transition-all"
+                          className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-blue-600 rounded-xl text-xs text-slate-900 focus:outline-none transition-all"
                         />
                       </div>
 
                       {/* Target User Identifier */}
                       <div className="space-y-1">
-                        <label className="text-[8px] font-black text-gray-400 uppercase tracking-widest pl-1">Target User (Optional Phone or User ID)</label>
+                        <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest pl-1">Target User (Optional Phone or User ID)</label>
                         <input 
                           type="text"
                           value={newCodeTargetUser}
                           onChange={(e) => setNewCodeTargetUser(e.target.value)}
                           placeholder="e.g. 0912345678 or leave empty for all"
-                          className="w-full px-4 py-3 bg-white/[0.03] border border-white/10 focus:border-amber-500 rounded-xl text-xs text-white focus:outline-none transition-all placeholder:text-[10px] placeholder:uppercase"
+                          className="w-full px-4 py-3 bg-white/[0.03] border border-slate-200 focus:border-blue-600 rounded-xl text-xs text-slate-900 focus:outline-none transition-all placeholder:text-[10px] placeholder:uppercase"
                         />
                       </div>
                     </div>
@@ -3389,7 +3410,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     <button
                       type="submit"
                       disabled={isGeneratingCode}
-                      className="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-[#0A0F1E] font-black rounded-2xl text-[10px] uppercase tracking-widest active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-2"
+                      className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black rounded-2xl text-[10px] uppercase tracking-widest active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-2"
                     >
                       {isGeneratingCode ? (
                         <>
@@ -3407,14 +3428,14 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 </div>
 
                 {/* Promo Codes List */}
-                <div className="bg-[#12182B]/60 border border-white/5 rounded-[32px] p-6 backdrop-blur-md">
+                <div className="bg-white border border-slate-200 rounded-[32px] p-6 backdrop-blur-md">
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-100 mb-4 flex items-center gap-2">
-                    <Sparkles size={14} className="text-amber-500" />
+                    <Sparkles size={14} className="text-blue-700" />
                     Active Promo Codes ({promoCodes.length})
                   </h4>
 
                   {promoCodes.length === 0 ? (
-                    <div className="py-12 text-center text-gray-500 font-bold uppercase tracking-widest text-[9px]">
+                    <div className="py-12 text-center text-slate-600 font-bold uppercase tracking-widest text-[9px]">
                       No active codes found. Create one above!
                     </div>
                   ) : (
@@ -3422,20 +3443,20 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       {promoCodes.map((item) => (
                         <div 
                           key={item.id} 
-                          className="bg-[#0D1224]/80 border border-white/5 hover:border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all"
+                          className="bg-white border border-slate-200 hover:border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all"
                         >
                           <div className="flex items-start gap-3">
                             <div className={cn(
                               "w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs shrink-0 mt-0.5",
-                              item.type === 'gift_box' ? "bg-amber-500/10 text-amber-500 border border-amber-500/20" : "bg-purple-500/10 text-purple-400 border border-purple-500/20"
+                              item.type === 'gift_box' ? "bg-blue-50 text-blue-700 border border-blue-200" : "bg-indigo-50 text-indigo-700 border border-indigo-200"
                             )}>
                               {item.type === 'gift_box' ? 'GB' : 'LW'}
                             </div>
                             <div className="space-y-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-mono text-sm font-black uppercase tracking-widest text-white">{item.code}</span>
+                                <span className="font-mono text-sm font-black uppercase tracking-widest text-slate-900">{item.code}</span>
                                 {copiedCodeId === item.id ? (
-                                  <span className="text-[8px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-black uppercase flex items-center gap-1">
+                                  <span className="text-[8px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-black uppercase flex items-center gap-1">
                                     <Check size={10} /> Copied!
                                   </span>
                                 ) : (
@@ -3446,30 +3467,30 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                                       setCopiedCodeId(item.id);
                                       setTimeout(() => setCopiedCodeId(null), 2000);
                                     }}
-                                    className="text-[8px] bg-white/5 hover:bg-white/10 px-1.5 py-0.5 rounded text-amber-450 hover:text-amber-300 uppercase font-bold flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                                    className="text-[8px] bg-slate-100 hover:bg-slate-100 px-1.5 py-0.5 rounded text-amber-450 hover:text-blue-700 uppercase font-bold flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                                   >
                                     <Copy size={10} /> Copy
                                   </button>
                                 )}
                                 {item.targetUser && (
-                                  <span className="text-[8px] bg-red-500/10 border border-red-500/20 px-1.5 py-0.5 rounded text-red-400 uppercase font-black tracking-wider">
+                                  <span className="text-[8px] bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded text-rose-700 uppercase font-black tracking-wider">
                                     Targeted: {item.targetUser}
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[9px] text-gray-400 uppercase tracking-wider font-bold">
+                              <p className="text-[9px] text-slate-600 uppercase tracking-wider font-bold">
                                 {item.type === 'gift_box' ? `ETB Reward: +${item.amount} Birr` : `Spins Grant: +${item.amount} Free Spins`}
                               </p>
-                              <p className="text-[8px] text-gray-500 font-bold uppercase tracking-widest">
+                              <p className="text-[8px] text-slate-600 font-bold uppercase tracking-widest">
                                 Limit: {item.maxUsesPerUser || 1} claims per account
                               </p>
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between sm:justify-end gap-6 border-t sm:border-t-0 border-white/5 pt-3 sm:pt-0">
+                          <div className="flex items-center justify-between sm:justify-end gap-6 border-t sm:border-t-0 border-slate-200 pt-3 sm:pt-0">
                             <div className="text-left sm:text-right">
-                              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Usage Stats</p>
-                              <p className="text-[10px] font-black text-slate-300">
+                              <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Usage Stats</p>
+                              <p className="text-[10px] font-black text-slate-700">
                                 {item.claimedCount || 0} / {item.maxUses || 1} claimed
                               </p>
                             </div>
@@ -3477,7 +3498,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                             <button
                               type="button"
                               onClick={() => handleDeleteCode(item.id)}
-                              className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-all rounded-xl text-[9px] font-black uppercase tracking-widest text-rose-500 active:scale-95 cursor-pointer"
+                              className="px-3 py-2 bg-rose-50 hover:bg-rose-50 border border-rose-500/25 transition-all rounded-xl text-[9px] font-black uppercase tracking-widest text-rose-500 active:scale-95 cursor-pointer"
                             >
                               Delete
                             </button>
@@ -3523,15 +3544,15 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
           </div>
 
           {/* SYSTEM UTILITIES & RESET CARD */}
-          <div className="mt-8 pt-8 border-t border-white/5 relative z-10 pb-16">
-            <div className="bg-rose-500/5 border border-rose-500/10 rounded-[32px] p-6 space-y-4">
+          <div className="mt-8 pt-8 border-t border-slate-200 relative z-10 pb-16">
+            <div className="bg-rose-50 border border-rose-200 rounded-[32px] p-6 space-y-4">
               <div className="flex items-start gap-4">
-                <div className="w-12 h-12 bg-rose-500/10 text-rose-500 border border-rose-500/20 rounded-2xl flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 bg-rose-50 text-rose-700 border border-rose-200 rounded-2xl flex items-center justify-center shrink-0">
                   <Play size={20} className="rotate-90 fill-rose-500" />
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-sm font-black italic uppercase tracking-tight text-white leading-none">System Start Fresh & Reset</h3>
-                  <p className="text-[10px] text-gray-500 uppercase tracking-wider leading-relaxed mt-1">
+                  <h3 className="text-sm font-black italic uppercase tracking-tight text-slate-900 leading-none">System Start Fresh & Reset</h3>
+                  <p className="text-[10px] text-slate-600 uppercase tracking-wider leading-relaxed mt-1">
                     Completely resets the application state, clears saved app data, resets the logged-in user balance stats, and restarts fresh on home onboarding page.
                   </p>
                 </div>
@@ -3544,12 +3565,12 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     setShowResetConfirm(true);
                     WebApp.HapticFeedback.notificationOccurred('warning');
                   }}
-                  className="w-full py-4 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-all rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-[0.98] text-rose-500"
+                  className="w-full py-4 bg-rose-50 hover:bg-rose-50 border border-rose-500/25 transition-all rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-[0.98] text-rose-500"
                 >
                   Reset App & Start Fresh
                 </button>
               ) : (
-                <div className="space-y-3 p-3 bg-red-950/25 border border-red-500/20 rounded-2xl">
+                <div className="space-y-3 p-3 bg-rose-50 border border-rose-200 rounded-2xl">
                   <p className="text-[10px] font-black uppercase text-red-500 tracking-wider text-center leading-normal">
                     ⚠️ Are you absolutely sure? This will delete all balance/stats and sign you out!
                   </p>
@@ -3567,7 +3588,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         setShowResetConfirm(false);
                         WebApp.HapticFeedback.impactOccurred('light');
                       }}
-                      className="flex-1 py-3.5 bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all"
+                      className="flex-1 py-3.5 bg-slate-100 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all"
                     >
                       Cancel
                     </button>
@@ -3581,8 +3602,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
       {/* Floating Action Hint */}
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-md px-6 pointer-events-none">
-        <div className="bg-white/5 border border-white/10 backdrop-blur-xl rounded-full py-4 px-8 text-center shadow-2xl">
-          <p className="text-[8px] font-black text-gray-500 uppercase tracking-[0.3em] leading-none">
+        <div className="bg-slate-100 border border-slate-200 backdrop-blur-xl rounded-full py-4 px-8 text-center shadow-md">
+          <p className="text-[8px] font-black text-slate-600 uppercase tracking-[0.3em] leading-none">
             Secure admin authentication active
           </p>
         </div>
@@ -3602,22 +3623,22 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-[#12182B] border border-white/10 rounded-3xl p-6 max-w-sm w-full space-y-5 text-center shadow-2xl relative"
+              className="bg-white border border-slate-200 rounded-3xl p-6 max-w-sm w-full space-y-5 text-center shadow-md relative"
               onClick={e => e.stopPropagation()}
             >
-              <div className="w-16 h-16 bg-rose-500/10 rounded-2xl text-rose-500 flex items-center justify-center mx-auto border border-rose-500/20">
+              <div className="w-16 h-16 bg-rose-50 rounded-2xl text-rose-500 flex items-center justify-center mx-auto border border-rose-200">
                 <Trash2 size={28} />
               </div>
               <div className="space-y-2">
-                <h3 className="text-md font-black italic uppercase tracking-tighter text-white">Delete Book Rating Task?</h3>
-                <p className="text-[10px] text-gray-400 uppercase tracking-wider leading-relaxed">
+                <h3 className="text-md font-black italic uppercase tracking-tighter text-slate-900">Delete Book Rating Task?</h3>
+                <p className="text-[10px] text-slate-600 uppercase tracking-wider leading-relaxed">
                   Are you sure you want to completely remove this book rating task from the user task center? This action cannot be undone.
                 </p>
               </div>
               <div className="flex gap-3 pt-2">
                 <button 
                   onClick={() => setDeletingTaskId(null)}
-                  className="flex-1 bg-white/5 border border-white/10 text-white py-3.5 rounded-2xl font-black text-[10px] uppercase tracking-wider active:scale-95 transition-all text-gray-300"
+                  className="flex-1 bg-slate-100 border border-slate-200 text-slate-900 py-3.5 rounded-2xl font-black text-[10px] uppercase tracking-wider active:scale-95 transition-all text-slate-700"
                 >
                   Cancel
                 </button>
@@ -3654,21 +3675,21 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-[#0E1322] border border-white/10 rounded-[32px] p-6 max-w-xl w-full flex flex-col space-y-4 shadow-2xl relative"
+              className="bg-white border border-slate-200 rounded-[32px] p-6 max-w-xl w-full flex flex-col space-y-4 shadow-md relative"
               onClick={e => e.stopPropagation()}
             >
               {/* Top Bar */}
-              <div className="flex items-center justify-between pb-2 border-b border-white/5">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                 <div className="flex items-center gap-2">
-                  <Film size={18} className="text-amber-500" />
-                  <span className="text-[9px] font-black text-gray-400 uppercase tracking-[0.2em]">Stream Preview</span>
+                  <Film size={18} className="text-blue-700" />
+                  <span className="text-[9px] font-black text-slate-600 uppercase tracking-[0.2em]">Stream Preview</span>
                 </div>
                 <button 
                   onClick={() => {
                     setPreviewVideoUrl(null);
                     setPreviewVideoTitle(null);
                   }}
-                  className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition-all active:scale-90"
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-100 flex items-center justify-center text-slate-600 hover:text-blue-700 transition-all active:scale-90"
                 >
                   <X size={16} />
                 </button>
@@ -3676,13 +3697,13 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
               {/* Title Section */}
               <div className="space-y-1">
-                <h4 className="text-sm font-black text-white uppercase tracking-tight leading-snug">{previewVideoTitle}</h4>
-                <p className="text-[9px] text-gray-500 font-mono truncate">{previewVideoUrl}</p>
+                <h4 className="text-sm font-black text-slate-900 uppercase tracking-tight leading-snug">{previewVideoTitle}</h4>
+                <p className="text-[9px] text-slate-600 font-mono truncate">{previewVideoUrl}</p>
               </div>
 
               {/* Player Area */}
               <div className={cn(
-                "bg-slate-950 rounded-2xl border border-white/5 overflow-hidden relative group flex items-center justify-center shadow-lg transition-all duration-300",
+                "bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden relative group flex items-center justify-center shadow-lg transition-all duration-300",
                 isTikTokUrl(previewVideoUrl) || previewVideoUrl.includes('/shorts/')
                   ? "aspect-[9/16] w-[260px] mx-auto"
                   : "aspect-video w-full"
@@ -3750,13 +3771,13 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                   />
                 ) : (
                   <div className="p-8 text-center space-y-4">
-                    <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest block font-sans">External URL Detected</p>
-                    <p className="text-xs text-gray-400">Stream player cannot embed this URL inside the frame. Admins can watch via direct redirect link below:</p>
+                    <p className="text-[10px] font-black text-blue-700 uppercase tracking-widest block font-sans">External URL Detected</p>
+                    <p className="text-xs text-slate-600">Stream player cannot embed this URL inside the frame. Admins can watch via direct redirect link below:</p>
                     <a 
                       href={previewVideoUrl} 
                       target="_blank" 
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-black px-4 py-2 rounded-full font-black text-[9px] uppercase tracking-wider active:scale-95 transition-all mt-2"
+                      className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-full font-black text-[9px] uppercase tracking-wider active:scale-95 transition-all mt-2"
                     >
                       Open Video Link <ExternalLink size={10} className="stroke-[2.5]" />
                     </a>
@@ -3765,13 +3786,13 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
               </div>
 
               {/* Bottom Instructions */}
-              <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 flex items-start gap-3">
-                <div className="w-5 h-5 bg-amber-500/10 text-amber-500 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+              <div className="bg-white/[0.02] border border-slate-200 rounded-2xl p-4 flex items-start gap-3">
+                <div className="w-5 h-5 bg-blue-50 text-blue-700 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
                   <Play size={10} className="fill-amber-500" />
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[8px] font-black text-amber-500 uppercase tracking-widest leading-none">Task Streams System Integrity</p>
-                  <p className="text-[9px] text-gray-500 leading-normal font-medium">Verify that the video content matches standard quality before submitting or modifying levels in the Stream Hub.</p>
+                  <p className="text-[8px] font-black text-blue-700 uppercase tracking-widest leading-none">Task Streams System Integrity</p>
+                  <p className="text-[9px] text-slate-600 leading-normal font-medium">Verify that the video content matches standard quality before submitting or modifying levels in the Stream Hub.</p>
                 </div>
               </div>
             </motion.div>
@@ -3798,7 +3819,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
             >
               <button 
                 onClick={() => setPreviewImage(null)}
-                className="absolute -top-12 right-0 text-white flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
+                className="absolute -top-12 right-0 text-slate-900 flex items-center gap-2 font-black uppercase text-[10px] tracking-widest"
               >
                 <X size={20} />
                 Close
@@ -3839,24 +3860,24 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: "100%", opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="bg-[#0A0F1E] border border-white/10 w-full max-w-lg rounded-t-[32px] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] sm:max-h-[80vh]"
+              className="bg-[#F4F7FB] border border-slate-200 w-full max-w-lg rounded-t-[32px] sm:rounded-3xl overflow-hidden shadow-md flex flex-col max-h-[85vh] sm:max-h-[80vh]"
               onClick={e => e.stopPropagation()}
             >
               {/* Modal Header */}
-              <div className="p-6 bg-gradient-to-r from-amber-500/20 to-amber-500/5 border-b border-white/5 flex items-center justify-between shrink-0">
+              <div className="p-6 bg-gradient-to-r from-amber-500/20 to-amber-500/5 border-b border-slate-200 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-amber-500/10 text-amber-500 rounded-xl flex items-center justify-center border border-amber-500/20 animate-pulse">
+                  <div className="w-10 h-10 bg-blue-50 text-blue-700 rounded-xl flex items-center justify-center border border-blue-200 animate-pulse">
                     <Shield size={20} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-black uppercase tracking-wider text-white">Manage User Base</h3>
-                    <p className="text-[10px] text-gray-500 font-mono">ID: {selectedUserForManagement.id}</p>
+                    <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">Manage User Base</h3>
+                    <p className="text-[10px] text-slate-600 font-mono">ID: {selectedUserForManagement.id}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button 
                     onClick={() => setSelectedUserForManagement(null)}
-                    className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 hover:bg-white/10 active:scale-95 transition-all text-white"
+                    className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 active:scale-95 transition-all text-slate-900"
                   >
                     <X size={16} />
                   </button>
@@ -3867,46 +3888,46 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
               <div className="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar">
                 {/* 1. Register / Uploaded Information */}
                 <div className="space-y-2.5">
-                  <h4 className="text-[10px] font-black text-amber-500 uppercase tracking-widest pl-1">Aesthetic Registration Info</h4>
-                  <div className="bg-[#12182B] border border-white/5 rounded-2xl p-4 grid grid-cols-2 gap-4">
+                  <h4 className="text-[10px] font-black text-blue-700 uppercase tracking-widest pl-1">Aesthetic Registration Info</h4>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-2 gap-4">
                     <div>
-                      <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Full Human Name</p>
-                      <p className="text-xs font-black text-white uppercase mt-0.5">{selectedUserForManagement.fullName || 'Anonymous'}</p>
+                      <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Full Human Name</p>
+                      <p className="text-xs font-black text-slate-900 uppercase mt-0.5">{selectedUserForManagement.fullName || 'Anonymous'}</p>
                     </div>
                     <div>
-                      <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Phone Number</p>
-                      <p className="text-xs font-bold text-white mt-0.5">{selectedUserForManagement.phoneNumber || selectedUserForManagement.id}</p>
+                      <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Phone Number</p>
+                      <p className="text-xs font-bold text-slate-900 mt-0.5">{selectedUserForManagement.phoneNumber || selectedUserForManagement.id}</p>
                     </div>
                     <div>
-                      <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Registered Password</p>
-                      <p className="text-xs font-semibold text-amber-400 mt-0.5">{selectedUserForManagement.password || 'N/A'}</p>
+                      <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Registered Password</p>
+                      <p className="text-xs font-semibold text-blue-700 mt-0.5">{selectedUserForManagement.password || 'N/A'}</p>
                     </div>
                     <div>
-                      <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Current Job Level</p>
-                      <p className="text-xs font-black text-blue-400 mt-0.5">{selectedUserForManagement.currentLevel || 'INTERN'}</p>
+                      <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Current Job Level</p>
+                      <p className="text-xs font-black text-blue-700 mt-0.5">{selectedUserForManagement.currentLevel || 'INTERN'}</p>
                     </div>
                     <div className="col-span-2">
-                      <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Joined Onboard Date</p>
+                      <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Joined Onboard Date</p>
                       <p className="text-[10px] font-mono text-gray-350 mt-0.5">
                         {selectedUserForManagement.createdAt 
                           ? new Date(selectedUserForManagement.createdAt).toLocaleString() 
                           : 'N/A'}
                       </p>
                     </div>
-                    <div className="col-span-2 border-t border-white/5 pt-3">
-                      <p className="text-[8px] font-black text-amber-500 uppercase tracking-widest mb-1.5">Change Registered Password</p>
+                    <div className="col-span-2 border-t border-slate-200 pt-3">
+                      <p className="text-[8px] font-black text-blue-700 uppercase tracking-widest mb-1.5">Change Registered Password</p>
                       <div className="flex gap-2">
                         <input
                           type="text"
                           placeholder="New password (min 4 chars)"
                           value={newPasswordInput}
                           onChange={(e) => setNewPasswordInput(e.target.value)}
-                          className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:border-amber-500 focus:outline-none font-mono"
+                          className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none font-mono"
                         />
                         <button
                           type="button"
                           onClick={() => handleUpdateUserPassword(selectedUserForManagement.id, newPasswordInput)}
-                          className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-[#0A0F1E] rounded-xl text-[9px] font-black uppercase tracking-wider transition-all active:scale-95 shrink-0"
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[9px] font-black uppercase tracking-wider transition-all active:scale-95 shrink-0"
                         >
                           Modify Pass
                         </button>
@@ -3917,14 +3938,14 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
                 {/* 2. Bank Information */}
                 <div className="space-y-2.5">
-                  <h4 className="text-[10px] font-black text-amber-500 uppercase tracking-widest pl-1">Linked Bank & Payment Security</h4>
-                  <div className="bg-gradient-to-br from-indigo-950/40 via-slate-900/40 to-slate-950/40 border border-white/5 rounded-2xl p-5 relative overflow-hidden">
+                  <h4 className="text-[10px] font-black text-blue-700 uppercase tracking-widest pl-1">Linked Bank & Payment Security</h4>
+                  <div className="bg-gradient-to-br from-indigo-950/40 via-slate-900/40 to-slate-950/40 border border-slate-200 rounded-2xl p-5 relative overflow-hidden">
                     <div className="absolute right-[-20px] bottom-[-20px] w-24 h-24 bg-indigo-500/5 rounded-full blur-xl pointer-events-none" />
                     
                     <div className="flex justify-between items-start mb-4">
                       <div>
-                        <p className="text-[8px] font-black text-indigo-300/60 uppercase tracking-widest">Associated Bank</p>
-                        <p className="text-sm font-black text-white italic tracking-tighter uppercase mt-0.5">
+                        <p className="text-[8px] font-black text-indigo-700 uppercase tracking-widest">Associated Bank</p>
+                        <p className="text-sm font-black text-slate-900 italic tracking-tighter uppercase mt-0.5">
                           {selectedUserForManagement.bankDetails?.bankName || 'Not Linked'}
                         </p>
                       </div>
@@ -3935,19 +3956,19 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
 
                     <div className="grid grid-cols-2 gap-4 mt-2">
                       <div>
-                        <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Account Number</p>
+                        <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Account Number</p>
                         <p className="text-xs font-mono font-bold text-gray-100 mt-0.5">
                           {selectedUserForManagement.bankDetails?.accountNumber || '•••• •••• ••••'}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Account Holder</p>
+                        <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Account Holder</p>
                         <p className="text-xs font-bold text-gray-100 uppercase mt-0.5">
                           {selectedUserForManagement.bankDetails?.accountName || 'Not Provided'}
                         </p>
                       </div>
                       <div className="col-span-2">
-                        <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Personal Payment Password</p>
+                        <p className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Personal Payment Password</p>
                         <p className="text-xs font-mono font-bold text-pink-400 mt-0.5">
                           {selectedUserForManagement.bankDetails?.paymentPassword || 'Not Configured'}
                         </p>
@@ -3959,38 +3980,38 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 {/* 3. Direct Referrals List */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between pl-1">
-                    <h4 className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Direct Referrals</h4>
-                    <span className="text-[9px] font-black text-gray-400">
+                    <h4 className="text-[10px] font-black text-blue-700 uppercase tracking-widest">Direct Referrals</h4>
+                    <span className="text-[9px] font-black text-slate-600">
                       {getActiveTeamLists(selectedUserForManagement).A?.length || 0} members
                     </span>
                   </div>
 
                   {/* Direct referrals items */}
-                  <div className="bg-[#12182B]/30 border border-white/5 rounded-2xl p-4 space-y-3 max-h-[140px] overflow-y-auto no-scrollbar">
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3 max-h-[140px] overflow-y-auto no-scrollbar">
                     {(() => {
                       const currentSubList = getActiveTeamLists(selectedUserForManagement).A || [];
                       
                       if (currentSubList.length === 0) {
                         return (
-                          <div className="py-6 text-center opacity-40 uppercase font-black text-[8px] tracking-widest text-gray-500">
+                          <div className="py-6 text-center opacity-40 uppercase font-black text-[8px] tracking-widest text-slate-600">
                             No direct referrals yet
                           </div>
                         );
                       }
 
                       return currentSubList.map((sub: any, idx: number) => (
-                        <div key={idx} className="flex items-center justify-between p-2.5 bg-[#12182B]/60 rounded-xl border border-white/5">
+                        <div key={idx} className="flex items-center justify-between p-2.5 bg-white rounded-xl border border-slate-200">
                           <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 bg-white/5 rounded-lg flex items-center justify-center text-gray-350">
+                            <div className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center text-gray-350">
                               <UserIcon size={14} />
                             </div>
                             <div>
-                              <p className="text-[10px] font-black text-white uppercase italic">{sub.fullName || 'Anonymous'}</p>
-                              <p className="text-[8px] font-bold text-gray-500 mt-0.5">{sub.phoneNumber || sub.id}</p>
+                              <p className="text-[10px] font-black text-slate-900 uppercase italic">{sub.fullName || 'Anonymous'}</p>
+                              <p className="text-[8px] font-bold text-slate-600 mt-0.5">{sub.phoneNumber || sub.id}</p>
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="text-[8px] px-1.5 py-0.5 bg-blue-500/10 text-blue-400 rounded border border-blue-500/10 font-bold uppercase">
+                            <span className="text-[8px] px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-200 font-bold uppercase">
                               {sub.currentLevel || 'INTERN'}
                             </span>
                           </div>
@@ -4001,8 +4022,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 </div>
 
                 {/* 4. Balance adjustments */}
-                <div className="space-y-3 p-4 bg-white/[0.02] border border-white/5 rounded-2xl">
-                  <h4 className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Adjust Wallet Vault</h4>
+                <div className="space-y-3 p-4 bg-white/[0.02] border border-slate-200 rounded-2xl">
+                  <h4 className="text-[10px] font-black text-blue-700 uppercase tracking-widest">Adjust Wallet Vault</h4>
                   
                   {/* Select target wallet */}
                   <div className="flex gap-2">
@@ -4012,8 +4033,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       className={cn(
                         "flex-1 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-center border",
                         walletToAdjust === 'personal'
-                          ? "bg-amber-500 text-[#0A0F1E] border-amber-500"
-                          : "bg-transparent border-white/5 text-gray-400"
+                          ? "bg-blue-600 text-white border-blue-600"
+                          : "bg-transparent border-slate-200 text-slate-600"
                       )}
                     >
                       Personal ({selectedUserForManagement.personal !== undefined ? Number(selectedUserForManagement.personal).toFixed(1) : '50.0'} ETB)
@@ -4024,8 +4045,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       className={cn(
                         "flex-1 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all text-center border",
                         walletToAdjust === 'income'
-                          ? "bg-amber-500 text-[#0A0F1E] border-amber-500"
-                          : "bg-transparent border-white/5 text-gray-400"
+                          ? "bg-blue-600 text-white border-blue-600"
+                          : "bg-transparent border-slate-200 text-slate-600"
                       )}
                     >
                       Income ({selectedUserForManagement.income !== undefined ? Number(selectedUserForManagement.income).toFixed(1) : '0.0'} ETB)
@@ -4039,9 +4060,9 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                       placeholder="Enter adjustment amount"
                       value={adjustAmountStr}
                       onChange={(e) => setAdjustAmountStr(e.target.value)}
-                      className="w-full bg-[#12182B] border border-white/10 rounded-xl px-4 py-3 text-xs font-black italic text-white placeholder-gray-500 focus:border-amber-500 focus:outline-none"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs font-black italic text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none"
                     />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-black text-gray-500 italic uppercase text-[10px]">ETB</span>
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-black text-slate-600 italic uppercase text-[10px]">ETB</span>
                   </div>
 
                   <div className="flex gap-2">
@@ -4050,7 +4071,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         handleAdjustUserBalance(selectedUserForManagement.id, walletToAdjust, 'add', Number(adjustAmountStr));
                         setAdjustAmountStr('');
                       }}
-                      className="flex-1 py-3 bg-emerald-600 rounded-xl text-[9px] font-black uppercase tracking-widest text-[#0A0F1E] transition-all hover:opacity-90 active:scale-95"
+                      className="flex-1 py-3 bg-emerald-600 rounded-xl text-[9px] font-black uppercase tracking-widest text-white transition-all hover:opacity-90 active:scale-95"
                     >
                       Add Amount
                     </button>
@@ -4059,7 +4080,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                         handleAdjustUserBalance(selectedUserForManagement.id, walletToAdjust, 'reduce', Number(adjustAmountStr));
                         setAdjustAmountStr('');
                       }}
-                      className="flex-1 py-3 bg-rose-600/20 border border-rose-500/20 text-rose-500 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all hover:bg-rose-600 hover:text-black active:scale-95"
+                      className="flex-1 py-3 bg-rose-600/20 border border-rose-200 text-rose-500 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all hover:bg-rose-600 hover:text-black active:scale-95"
                     >
                       Reduce Amount
                     </button>
@@ -4076,8 +4097,8 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                     className={cn(
                       "w-full py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-center",
                       selectedUserForManagement.status === 'inactive'
-                        ? "bg-emerald-600 text-[#0A0F1E] hover:opacity-90 shadow-emerald-500/10"
-                        : "bg-red-650/10 hover:bg-red-600 hover:text-black border border-red-500/20 text-red-500 shadow-rose-950/10"
+                        ? "bg-emerald-600 text-white hover:opacity-90 shadow-emerald-500/10"
+                        : "bg-red-650/10 hover:bg-red-600 hover:text-black border border-rose-200 text-red-500 shadow-rose-950/10"
                     )}
                   >
                     <AlertCircle size={14} />
@@ -4089,7 +4110,7 @@ export function AdminCouncil({ onBack }: AdminCouncilProps) {
                 <div className="pt-2">
                   <button
                     onClick={() => handleDeleteUser(selectedUserForManagement.id)}
-                    className="w-full py-4 bg-rose-600/10 hover:bg-rose-600 text-rose-500 hover:text-white border border-rose-500/20 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-center"
+                    className="w-full py-4 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all text-center"
                   >
                     <Trash2 size={14} />
                     Permanently Delete User Account
