@@ -11,6 +11,7 @@ import {
   formatWithdrawalOrderMessage,
   generateWithdrawalOrderCode,
 } from '../utils/verificationEngine';
+import { isRegularUserLevel } from '../utils/inviteGiftCodeEngine';
 
 export interface WithdrawResult {
   ok: boolean;
@@ -40,7 +41,8 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
   const [accountName, setAccountName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   
-  const isIntern = currentJobLevel?.toUpperCase() === 'INTERN' || currentJobLevel === 'Intern';
+  const isRegularUser = isRegularUserLevel(currentJobLevel);
+  const isWithdrawBlocked = !isRegularUser;
   
   // Sequential wizard steps: CHOOSE_WALLET -> CHOOSE_ACCOUNT (or REGISTER if none) -> INPUT_PASSWORD -> (Withdrawal History / SUCCESS fallback)
   const [step, setStep] = useState<'REGISTER' | 'CHOOSE_WALLET' | 'CHOOSE_ACCOUNT' | 'INPUT_PASSWORD' | 'SUCCESS'>('CHOOSE_WALLET');
@@ -146,6 +148,15 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
   // Handle final submission
   const handleFinalConfirmSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isRegularUser) {
+      WebApp.HapticFeedback.notificationOccurred('error');
+      setFormError(
+        currentLang === 'AM'
+          ? 'ገንዘብ ማውጣት የሚፈቀደው ለመደበኛ ተጠቃሚዎች (Job 1 ወይም ከዚያ በላይ) ብቻ ነው።'
+          : 'Only regular users (Job 1 or higher) can withdraw.'
+      );
+      return;
+    }
     if (isNaN(withdrawAmount) || withdrawAmount <= 0) {
       WebApp.HapticFeedback.notificationOccurred('error');
       setFormError(currentLang === 'AM' ? 'እባክዎ መጀመሪያ መጠን ይምረጡ' : 'Please select a withdrawal amount first');
@@ -264,7 +275,7 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
 
         {/* Wizard Step Body */}
         <div className="flex-1 overflow-y-auto">
-          {step !== 'SUCCESS' && !(isIntern && step !== 'REGISTER') && (
+          {step !== 'SUCCESS' && !(isWithdrawBlocked && step !== 'REGISTER') && (
             <div className="flex items-center justify-between gap-2 px-6 pt-5 pb-1">
               {[
                 { id: 'WALLET', num: '1', label: 'Wallet' },
@@ -306,21 +317,20 @@ export function WithdrawModal({ incomeBalance, personalBalance, onClose, onWithd
               {formError}
             </div>
           )}
-          {isIntern && step !== 'REGISTER' ? (
+          {isWithdrawBlocked && step !== 'REGISTER' ? (
             <div className="p-8 flex flex-col items-center justify-center text-center space-y-6">
-              <div className="w-20 h-20 bg-rose-50 border border-rose-150 rounded-full flex items-center justify-center text-rose-600 animate-bounce">
+              <div className="w-20 h-20 bg-rose-50 border border-rose-150 rounded-full flex items-center justify-center text-rose-600">
                 <Lock size={40} className="stroke-[2.5]" />
               </div>
               <div className="space-y-3">
-                <h3 className="text-sm font-black text-rose-900 uppercase tracking-tight">Withdrawal Restricted</h3>
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-normal leading-relaxed">
-                  you are not allowed to withdrew Please contact the customer service
+                <h3 className="text-sm font-black text-rose-900 uppercase tracking-tight">
+                  {currentLang === 'AM' ? 'ለመደበኛ ተጠቃሚዎች ብቻ' : 'Regular Users Only'}
+                </h3>
+                <p className="text-xs font-bold text-gray-500 leading-relaxed">
+                  {currentLang === 'AM'
+                    ? 'ገንዘብ ማውጣት የሚፈቀደው ለመደበኛ ተጠቃሚዎች (Job 1 ወይም ከዚያ በላይ) ብቻ ነው። እባክዎ ደረጃዎን ያሳድጉ ወይም የደንበኛ አገልግሎትን ያነጋግሩ።'
+                    : 'Only regular users (Job 1 or higher) are allowed to withdraw. Please upgrade your job level or contact customer service.'}
                 </p>
-                {currentLang === 'AM' && (
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-wide">
-                    ገንዘብ ማውጣት አይፈቀድልዎትም። እባክዎ የደንበኛ አገልግሎትን ያነጋግሩ
-                  </p>
-                )}
               </div>
               <div className="w-full space-y-3 pt-4">
                 <button

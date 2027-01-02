@@ -9,7 +9,7 @@ export const DEFAULT_APP_ORIGIN = 'https://earnova.nextonlineworks.workers.dev';
 export const APK_DISPLAY_NAME = "Sunshine's Library";
 export const APK_FILE_NAME = 'Sunshines-Library.apk';
 export const APK_DOWNLOAD_URL = '/downloads/Sunshines-Library.apk';
-export const REGISTER_BONUS_AMOUNT = 200;
+export const REGISTER_BONUS_AMOUNT = 100;
 export const INVITE_BONUS_AMOUNT = 150;
 export const JOB_INVITE_GIFT_PERCENT = 0.12;
 export const REWARD_UNIT = 'ETB';
@@ -276,10 +276,15 @@ export function getPhoneTail(phone: string | undefined | null): string {
 export function maskInviterPhone(phone: string | undefined | null): string {
   const raw = String(phone || '').replace(/\D/g, '');
   const norm = normalizeInvitePhone(phone);
-  const display = raw.length >= 9 && raw.length <= 10 ? raw : norm ? `0${norm}` : raw;
-  if (display.length < 5) return display;
-  const leadEnd = Math.max(2, display.length - 4);
-  return `${display.slice(0, leadEnd)}**${display.slice(-2)}`;
+  const display = norm.length === 9 ? `0${norm}` : raw.length >= 9 && raw.length <= 10 ? raw : norm ? `0${norm}` : raw;
+  if (display.length < 6) {
+    if (display.length <= 2) return '*'.repeat(display.length);
+    return `${display.slice(0, 2)}${'*'.repeat(Math.max(1, display.length - 4))}${display.slice(-2)}`;
+  }
+  const leadCount = 4;
+  const trailCount = 2;
+  const maskCount = Math.max(4, display.length - leadCount - trailCount);
+  return `${display.slice(0, leadCount)}${'*'.repeat(maskCount)}${display.slice(-trailCount)}`;
 }
 
 // --- Code Extraction ---
@@ -437,6 +442,7 @@ export function resolveInviteCodeToPhone(rawInput: string): ResolvedInviteCode {
         code: trimmed.toUpperCase(),
         inviterPhone: phone,
         normalizedPhone: norm,
+        maskedPhone: maskInviterPhone(phone),
       };
     }
     return { valid: false, format: 'ern', code: trimmed, inviterPhone: '', normalizedPhone: '' };
@@ -453,6 +459,7 @@ export function resolveInviteCodeToPhone(rawInput: string): ResolvedInviteCode {
       code: phone,
       inviterPhone: phone,
       normalizedPhone: norm,
+      maskedPhone: maskInviterPhone(phone),
     };
   }
 
@@ -831,15 +838,17 @@ export function getShareTemplates(lang: SupportedInviteLang) {
   switch (lang) {
     case 'AM':
       return {
-        shareWebsite: (code: string, url: string) =>
+        shareWebsite: (code: string, url: string, maskedPhone?: string) =>
           `📚 ወደ ${APP_NAME} የመጽሐፍ ግምገማ መድረክ ተቀላቀሉ እና +${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT} የምዝገባ ጉርሻ ያግኙ!\n\n` +
           `ደረጃ 1፡ በ${url} ይመዝገቡ (+${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT} እንኳን ደህና መጡ ጉርሻ)።\n` +
           `ደረጃ 2፡ የስራ ደረጃ (Job 1+) ሲቀላቀሉ በ"Gift" ገጽ የአንድ ጊዜ የ12% ጉርሻ ኮድ ይፍጠሩ (ከቀሪ ሂሳብዎ አይቀነስም) እና መልሰው ይላኩልኝ።\n` +
           `ደረጃ 3፡ ጋባዡ ኮዱን በ"Gift" ገጽ በመጠቀም የ12% የግብዣ ጉርሻ ያገኛል!\n\n` +
+          (maskedPhone ? `ጋባዥ፡ ${maskedPhone}\n` : '') +
           `የእኔ የጋባዥ ኮድ፡\n\`${code}\``,
-        shareApk: (code: string) =>
+        shareApk: (code: string, maskedPhone?: string) =>
           `📦 ${APP_NAME} (${APK_FILE_NAME}) አውርደው መጽሐፍትን በመገምገም ያግኙ!\n\n` +
           `+${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT} የምዝገባ ጉርሻ · 12% የግብዣ ጉርሻ (ከጓደኛዎ ቀሪ ሂሳብ አይቀነስም)።\n\n` +
+          (maskedPhone ? `ጋባዥ፡ ${maskedPhone}\n` : '') +
           `የጋባዥ ኮድ፡ \`${code}\``,
         shareReturnGift: (giftCode: string, inviteeName: string, amount = 0, label = '12% invite bonus') =>
           `🎁 ሰላም! እኔ ${inviteeName} ነኝ — በ${APP_NAME} ተቀላቅያለሁ!\n` +
@@ -847,13 +856,15 @@ export function getShareTemplates(lang: SupportedInviteLang) {
       };
     case 'OR':
       return {
-        shareWebsite: (code: string, url: string) =>
+        shareWebsite: (code: string, url: string, maskedPhone?: string) =>
           `📚 ${APP_NAME} madaallii kitaabaa irratti galmaa'aa fi badhaasa galmee +${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT} argadhaa!\n\n` +
           `Tarkaanfii 1: ${url} irratti galmaa'aa.\n` +
           `Tarkaanfii 2: Sadarkaa hojii (Job 1+) yeroo seentan fuula Gift banaa, koodii badhaasaa 12% si'a tokkoo uumaa (herrega keessan irraa hin hir'atu) naaf ergaa.\n\n` +
+          (maskedPhone ? `Affeeraa: ${maskedPhone}\n` : '') +
           `Koodii affeerraa koo:\n\`${code}\``,
-        shareApk: (code: string) =>
+        shareApk: (code: string, maskedPhone?: string) =>
           `📦 ${APP_NAME} (${APK_FILE_NAME}) fe'adhaa fi kitaabota madaaluun galii argadhaa! Badhaasa affeerraa 12%.\n\n` +
+          (maskedPhone ? `Affeeraa: ${maskedPhone}\n` : '') +
           `Koodii: \`${code}\``,
         shareReturnGift: (giftCode: string, inviteeName: string, amount = 0, label = '12% invite bonus') =>
           `🎁 Akkam! Ani ${inviteeName} — ${APP_NAME} irratti galmaa'eera!\n` +
@@ -861,13 +872,15 @@ export function getShareTemplates(lang: SupportedInviteLang) {
       };
     case 'SO':
       return {
-        shareWebsite: (code: string, url: string) =>
+        shareWebsite: (code: string, url: string, maskedPhone?: string) =>
           `📚 Ku soo biir ${APP_NAME} qiimeynta buugaagta oo hel gunno isdiiwaangelin +${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT}!\n\n` +
           `Tallaabada 1: Isdiiwaangeli ${url}.\n` +
           `Tallaabada 2: Markaad ku biirto heerka shaqada (Job 1+), fur bogga Gift, samee koodhka gunnada 12% hal mar ah (kama go'ayo lacagtaada) oo ii soo dir.\n\n` +
+          (maskedPhone ? `Martiqaade: ${maskedPhone}\n` : '') +
           `Koodhka martiqaadkayga:\n\`${code}\``,
-        shareApk: (code: string) =>
+        shareApk: (code: string, maskedPhone?: string) =>
           `📦 Soo dejiso ${APP_NAME} (${APK_FILE_NAME}) si aad buugaagta u qiimeyso! Gunno martiqaad 12%.\n\n` +
+          (maskedPhone ? `Martiqaade: ${maskedPhone}\n` : '') +
           `Koodh: \`${code}\``,
         shareReturnGift: (giftCode: string, inviteeName: string, amount = 0, label = '12% invite bonus') =>
           `🎁 Salaan! Waxaan ahay ${inviteeName} — waxaan iska diiwaangeliyay ${APP_NAME}!\n` +
@@ -875,15 +888,17 @@ export function getShareTemplates(lang: SupportedInviteLang) {
       };
     default:
       return {
-        shareWebsite: (code: string, url: string) =>
+        shareWebsite: (code: string, url: string, maskedPhone?: string) =>
           `📚 Join ${APP_NAME} (Book Rating Platform) and get a +${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT} welcome bonus!\n\n` +
           `Step 1: Register at ${url} to receive your +${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT} registration bonus.\n` +
           `Step 2: When you join a Job level (Job 1+), open the Gift page, paste my inviter code below, and generate your one-time 12% bonus code (does NOT deduct from your balance) and send it back to me!\n` +
           `• Inviter redeems the code in the Gift Box to receive a 12% invitation bonus.\n\n` +
+          (maskedPhone ? `Invited by: ${maskedPhone}\n` : '') +
           `My Inviter Code:\n\`${code}\``,
-        shareApk: (code: string) =>
+        shareApk: (code: string, maskedPhone?: string) =>
           `📦 Install ${APP_NAME} (${APK_FILE_NAME}) to earn daily rewards rating books!\n\n` +
           `+${REGISTER_BONUS_AMOUNT} ${REWARD_UNIT} welcome bonus · 12% invitation bonus (never deducted from your balance).\n\n` +
+          (maskedPhone ? `Invited by: ${maskedPhone}\n` : '') +
           `Inviter Code: \`${code}\``,
         shareReturnGift: (giftCode: string, inviteeName: string, amount = 0, label = '12% invite bonus') =>
           `🎁 Hi! This is ${inviteeName} — I joined ${APP_NAME} using your invite!\n` +

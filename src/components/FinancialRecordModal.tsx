@@ -25,7 +25,7 @@ import { db, auth, getUserDocId } from '../lib/firebase';
 import { collection, query, where, getDocs, limit, doc, updateDoc, setDoc, getDoc, increment } from 'firebase/firestore';
 import { cn } from '../lib/utils';
 import WebApp from '@twa-dev/sdk';
-import { JobLevel } from '../constants';
+import { JobLevel, JOBS, getLevelUpgradeBonus } from '../constants';
 import {
   appendAuditLog,
   formatCountdownMMSS,
@@ -835,27 +835,13 @@ export function FinancialRecordModal({
                           timestamp: { toDate: () => new Date(2026, 4, 20, 10, 0, 0) }
                         });
                         if (currentJobLevel !== JobLevel.INTERN) {
-                          const getLevelSignupBonus = (lvl: JobLevel): number => {
-                            switch (lvl) {
-                              case JobLevel.JOB1: return 150;
-                              case JobLevel.JOB2: return 200;
-                              case JobLevel.JOB3: return 350;
-                              case JobLevel.JOB4: return 500;
-                              case JobLevel.JOB5: return 650;
-                              case JobLevel.JOB6: return 800;
-                              case JobLevel.JOB7: return 950;
-                              case JobLevel.JOB8: return 1100;
-                              case JobLevel.JOB9: return 1250;
-                              case JobLevel.JOB10: return 1400;
-                              default: return 0;
-                            }
-                          };
-                          const signupBonus = getLevelSignupBonus(currentJobLevel);
+                          const matchedJob = JOBS.find((j) => j.level === currentJobLevel);
+                          const signupBonus = matchedJob ? getLevelUpgradeBonus(matchedJob.deposit) : 0;
                           if (signupBonus > 0) {
                             list.unshift({
                               id: 'signup-bonus-default',
                               amount: signupBonus,
-                              label: `${currentJobLevel} Signing Bonus`,
+                              label: `${currentJobLevel} Upgrade Bonus (15%)`,
                               type: 'level_upgrade',
                               status: 'completed',
                               timestamp: { toDate: () => new Date() }

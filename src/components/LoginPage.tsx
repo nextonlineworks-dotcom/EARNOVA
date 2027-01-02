@@ -19,12 +19,14 @@ import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import WebApp from '@twa-dev/sdk';
 import { Language } from '../translations';
 import {
+  REGISTER_BONUS_AMOUNT,
   captureInviteCodeFromCurrentUrl,
   clearPendingInviteCode,
   maskInviterPhone,
   resolveInviteCodeToPhone,
 } from '../utils/inviteGiftCodeEngine';
 import { saveVerifiedInviterForPhone } from '../utils/inviteStorage';
+import { checkDbBackendHealth, useDbBackendStatus } from '../utils/dbStatus';
 import { sha256Pin } from '../utils/verificationEngine';
 import loginHeroImg from '../assets/images/earnlink_banner_digital_1798397777301.jpg';
 
@@ -52,6 +54,9 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
   const [activeTab, setActiveTab] = useState<'LOGIN' | 'REGISTER'>(() => {
     return initialInviteCapture.code ? 'REGISTER' : 'LOGIN';
   });
+
+  const dbStatus = useDbBackendStatus();
+  const isLocalFallbackMode = dbStatus === 'local';
 
   const resolvedInvitedBy = invitedBy.trim() ? resolveInviteCodeToPhone(invitedBy) : null;
 
@@ -144,8 +149,19 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
     return null;
   };
 
-  const getInviteCodeErrorString = (val: string, currentPhone?: string) => {
+  const getInviteCodeErrorString = (val: string, currentPhone?: string, requireLocalVerify = isLocalFallbackMode) => {
     const clean = val.trim();
+    if (!requireLocalVerify) {
+      // When online Neon database is active, invitation code is optional — works normally.
+      if (!clean) return null;
+      const resolved = resolveInviteCodeToPhone(clean);
+      const phoneDigits = String(currentPhone || '').replace(/\D/g, '').slice(-9);
+      const candidateDigits = (resolved.valid && resolved.inviterPhone ? resolved.inviterPhone : clean).replace(/\D/g, '').slice(-9);
+      if (phoneDigits.length >= 9 && candidateDigits.length >= 9 && phoneDigits === candidateDigits) {
+        return currentLang === 'AM' ? 'የራስዎን የግብዣ ኮድ መጠቀም አይችሉም።' : 'You cannot use your own invitation code.';
+      }
+      return null;
+    }
     if (!clean) {
       return currentLang === 'AM' ? 'ለመመዝገብ የግብዣ ኮድ ያስፈልጋል' : 'Invitation code is required to register';
     }
@@ -181,7 +197,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
     safeHaptic(() => WebApp.HapticFeedback.selectionChanged());
   };
 
-  const validateInputs = () => {
+  const validateInputs = (requireLocalVerify = isLocalFallbackMode) => {
     // Explicitly set all to true to show real-time comments upon submission attempts
     setIsPhoneDirty(true);
     setIsPasswordDirty(true);
@@ -223,7 +239,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
         setErrorMsg(passkeyErr);
         return false;
       }
-      const inviteErr = getInviteCodeErrorString(invitedBy, phone);
+      const inviteErr = getInviteCodeErrorString(invitedBy, phone, requireLocalVerify);
       if (inviteErr) {
         setErrorMsg(inviteErr);
         return false;
@@ -378,7 +394,11 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
-    if (!validateInputs()) return;
+    const liveDbStatus = activeTab === 'REGISTER' && dbStatus === 'checking'
+      ? await checkDbBackendHealth()
+      : dbStatus;
+    const requireLocalVerify = liveDbStatus !== 'online';
+    if (!validateInputs(requireLocalVerify)) return;
 
     const cleanPhone = phone.trim().replace(/\s+/g, '');
 
@@ -508,7 +528,7 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
           } else {
             const cleanInvitedBy = invitedBy.trim();
             const localRegisterProfile = {
-              personal: 200.00,
+              personal: REGISTER_BONUS_AMOUNT,
               income: 0.00,
               workDeposit: 0.00,
               onboardingClaimed: true,
@@ -541,8 +561,11 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
             safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
             return;
           } else {
-            const resolved = resolveInviteCodeToPhone(invitedBy);
-            if (!resolved.valid || !resolved.inviterPhone) {
+            const rawInviteInput = invitedBy.trim();
+            const needsLocalVerify = usingLocalFallback || liveDbStatus !== 'online';
+            const resolved = rawInviteInput ? resolveInviteCodeToPhone(rawInviteInput) : null;
+
+            if (needsLocalVerify && (!resolved || !resolved.valid || !resolved.inviterPhone)) {
               setErrorMsg(
                 currentLang === 'AM'
                   ? 'ለመመዝገብ ትክክለኛ የግብዣ ኮድ ያስፈልጋል።'
@@ -551,11 +574,30 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
               safeHaptic(() => WebApp.HapticFeedback.notificationOccurred('error'));
               return;
             }
-            const cleanInvitedBy = resolved.inviterPhone;
-            const cleanInvitedByCode = resolved.code || invitedBy.trim();
 
-            // Prevent self-referral
-            if (cleanInvitedBy.replace(/\D/g, '').slice(-9) === resolvedPhone.replace(/\D/g, '').slice(-9)) {
+            let cleanInvitedBy = '';
+            let cleanInvitedByCode = '';
+            let verifiedInviterName = '';
+            let verifiedInviterMaskedPhone = '';
+
+            if (resolved?.valid && resolved.inviterPhone) {
+              cleanInvitedBy = resolved.inviterPhone;
+              cleanInvitedByCode = resolved.code || rawInviteInput;
+              verifiedInviterName = resolved.inviterName || '';
+              verifiedInviterMaskedPhone = resolved.maskedPhone || maskInviterPhone(cleanInvitedBy);
+            } else if (rawInviteInput) {
+              // Online mode: accept optional plain inviter phone/code normally
+              cleanInvitedBy = rawInviteInput.replace(/\s+/g, '');
+              cleanInvitedByCode = rawInviteInput;
+              verifiedInviterMaskedPhone = maskInviterPhone(cleanInvitedBy);
+            }
+
+            // Prevent self-referral when an inviter is provided
+            if (
+              cleanInvitedBy &&
+              cleanInvitedBy.replace(/\D/g, '').slice(-9).length >= 9 &&
+              cleanInvitedBy.replace(/\D/g, '').slice(-9) === resolvedPhone.replace(/\D/g, '').slice(-9)
+            ) {
               setErrorMsg(
                 currentLang === 'AM'
                   ? 'የራስዎን የግብዣ ኮድ መጠቀም አይችሉም።'
@@ -565,9 +607,8 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
               return;
             }
 
-            // Best-effort lookup of inviter name for automatic verification inside the app
-            let verifiedInviterName = resolved.inviterName || '';
-            if (!verifiedInviterName) {
+            // Best-effort lookup of inviter name when an inviter was supplied
+            if (cleanInvitedBy && !verifiedInviterName) {
               for (const candidate of getPhoneVariations(cleanInvitedBy)) {
                 try {
                   const invSnap = await getDoc(doc(db, 'users', candidate));
@@ -581,13 +622,12 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                 } catch {}
               }
             }
-            if (!verifiedInviterName) {
+            if (cleanInvitedBy && !verifiedInviterName) {
               verifiedInviterName = 'Member';
             }
-            const verifiedInviterMaskedPhone = resolved.maskedPhone || maskInviterPhone(cleanInvitedBy);
 
             const newUserProfile = {
-              personal: 200.00, // 200 ETB registration welcome bonus
+              personal: REGISTER_BONUS_AMOUNT, // 100 ETB registration welcome bonus
               income: 0.00,
               workDeposit: 0.00,
               onboardingClaimed: true,
@@ -624,20 +664,20 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
               }
             }
 
-            // Automatically save verified inviter inside the app without locking 1-time 12% generation yet
-            try {
-              await saveVerifiedInviterForPhone({
-                phone: resolvedPhone,
-                inviterName: verifiedInviterName,
-                inviterPhone: cleanInvitedBy,
-                inviterMaskedPhone: verifiedInviterMaskedPhone,
-              });
-            } catch (invSaveErr) {
-              console.warn('Could not persist verified inviter state:', invSaveErr);
+            // Save verified inviter inside the app when provided (especially required in local mode)
+            if (cleanInvitedBy) {
+              try {
+                await saveVerifiedInviterForPhone({
+                  phone: resolvedPhone,
+                  inviterName: verifiedInviterName || 'Member',
+                  inviterPhone: cleanInvitedBy,
+                  inviterMaskedPhone: verifiedInviterMaskedPhone || maskInviterPhone(cleanInvitedBy),
+                });
+              } catch (invSaveErr) {
+                console.warn('Could not persist verified inviter state:', invSaveErr);
+              }
+              clearPendingInviteCode();
             }
-
-            // Clear pending link code now that verified inviter is stored on the account
-            clearPendingInviteCode();
 
             // Always back up profile in locally persistent storage
             try {
@@ -1191,7 +1231,10 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between pl-1 pr-1">
                     <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
-                      {currentLang === 'AM' ? 'የግብዣ ኮድ (ግዴታ)' : 'Invitation Code (Required)'} <span className="text-rose-500">*</span>
+                      {isLocalFallbackMode
+                        ? (currentLang === 'AM' ? 'የግብዣ ኮድ (ግዴታ)' : 'Invitation Code (Required)')
+                        : (currentLang === 'AM' ? 'የግብዣ ኮድ (አማራጭ)' : 'Invitation Code (Optional)')}
+                      {isLocalFallbackMode && <span className="text-rose-500"> *</span>}
                     </label>
                     {inviteAutoDetected && invitedBy.trim() && (
                       <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
@@ -1210,7 +1253,11 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                         setIsInviteCodeDirty(true);
                       }}
                       onBlur={() => setIsInviteCodeDirty(true)}
-                      placeholder={currentLang === 'AM' ? 'የግብዣ ኮድ ያስገቡ (ግዴታ)' : 'Enter invitation code (required)'}
+                      placeholder={
+                        isLocalFallbackMode
+                          ? (currentLang === 'AM' ? 'የግብዣ ኮድ ያስገቡ (ግዴታ)' : 'Enter invitation code (required)')
+                          : (currentLang === 'AM' ? 'የግብዣ ኮድ ወይም ስልክ ቁጥር (አማራጭ)' : 'Enter invitation code or phone (optional)')
+                      }
                       className={`w-full bg-white border ${
                         inviteCodeError
                           ? 'border-rose-500 focus:border-rose-500'
@@ -1239,17 +1286,21 @@ export function LoginPage({ currentLang, setCurrentLang, t, onLoginSuccess }: Lo
                       <CheckCircle2 size={11} />
                       {resolvedInvitedBy.inviterName
                         ? currentLang === 'AM'
-                          ? `ጋባዥ፡ ${resolvedInvitedBy.inviterName} (${resolvedInvitedBy.maskedPhone || resolvedInvitedBy.inviterPhone}) — በራስ-ሰር ይረጋገጣል`
-                          : `Invited by ${resolvedInvitedBy.inviterName} (${resolvedInvitedBy.maskedPhone || resolvedInvitedBy.inviterPhone}) · Auto-verified after sign up`
+                          ? `ጋባዥ፡ ${resolvedInvitedBy.inviterName} (${resolvedInvitedBy.maskedPhone || maskInviterPhone(resolvedInvitedBy.inviterPhone)}) — በራስ-ሰር ይረጋገጣል`
+                          : `Invited by ${resolvedInvitedBy.inviterName} (${resolvedInvitedBy.maskedPhone || maskInviterPhone(resolvedInvitedBy.inviterPhone)}) · Auto-verified after sign up`
                         : currentLang === 'AM'
-                        ? `የግብዣ ኮድ ተረጋግጧል (${resolvedInvitedBy.code}) — ከምዝገባ በኋላ በራስ-ሰር ይረጋገጣል`
-                        : `Invitation code valid (${resolvedInvitedBy.code}) · Auto-verified after sign up`}
+                        ? `የግብዣ ኮድ ተረጋግጧል (${resolvedInvitedBy.maskedPhone || maskInviterPhone(resolvedInvitedBy.inviterPhone)}) — ከምዝገባ በኋላ በራስ-ሰር ይረጋገጣል`
+                        : `Invitation code valid (${resolvedInvitedBy.maskedPhone || maskInviterPhone(resolvedInvitedBy.inviterPhone)}) · Auto-verified after sign up`}
                     </p>
                   ) : (
                     <p className="text-[10px] text-slate-400 pl-1">
-                      {currentLang === 'AM'
-                        ? 'ከምዝገባ በኋላ ጋባዥዎ በመተግበሪያው ውስጥ በራስ-ሰር ይረጋገጣል።'
-                        : 'Your inviter is verified automatically inside the app after registration.'}
+                      {isLocalFallbackMode
+                        ? (currentLang === 'AM'
+                          ? 'ከምዝገባ በኋላ ጋባዥዎ በመተግበሪያው ውስጥ በራስ-ሰር ይረጋገጣል።'
+                          : 'Local verification is required — enter a valid invitation code.')
+                        : (currentLang === 'AM'
+                          ? 'የጋባዥ ኮድ ካለዎት ያስገቡ፣ ከሌለዎት በቀጥታ መመዝገብ ይችላሉ።'
+                          : 'Optional — leave blank to register normally.')}
                     </p>
                   )}
                 </div>

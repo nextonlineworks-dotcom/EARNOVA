@@ -92,7 +92,8 @@ export function SigningModal({ level, deposit, onClose, onSign, t }: SigningModa
               <p>1. Performance: You will execute tasks with accuracy and efficiency.</p>
               <p>2. Security: Your account is non-transferable and must yield to system audits.</p>
               <p>3. Deposit: A work deposit of ETB {deposit.toLocaleString()} will be held in your work wallet to facilitate task matching.</p>
-              <p>4. Dividends: Income is generated per task successfully validated.</p>
+              <p>4. Upgrade Bonus: You will receive a 15% upgrade bonus (ETB {Math.round(deposit * 0.15).toLocaleString()}) credited to your Income Wallet upon activation.</p>
+              <p>5. Dividends: Income is generated per task successfully validated.</p>
             </div>
           </div>
 

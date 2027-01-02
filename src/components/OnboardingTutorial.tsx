@@ -216,7 +216,7 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
                   <div className="grid grid-cols-2 gap-3 pt-3 border-t border-blue-100/40">
                     <div className="bg-white border border-blue-100/50 p-3 rounded-xl text-center shadow-sm">
                       <p className="text-[8px] font-black text-blue-900/40 uppercase tracking-widest leading-none">Register Bonus</p>
-                      <p className="text-sm font-black text-blue-600 mt-1">ETB 200.00</p>
+                      <p className="text-sm font-black text-blue-600 mt-1">ETB 100.00</p>
                     </div>
                     <div className="bg-white border border-blue-100/50 p-3 rounded-xl text-center shadow-sm">
                       <p className="text-[8px] font-black text-blue-900/40 uppercase tracking-widest leading-none">Invite Bonus</p>
@@ -409,7 +409,7 @@ export function OnboardingTutorial({ currentLang, onClose, onPageChange, activeP
                       <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Welcome Bonus</p>
                       <p className="text-[10px] text-gray-400 italic font-bold">Registration gift ready</p>
                     </div>
-                    <span className="text-sm font-black text-emerald-600 font-mono">+ETB 200.00</span>
+                    <span className="text-sm font-black text-emerald-600 font-mono">+ETB 100.00</span>
                   </div>
 
                   <p className="text-[10px] font-medium text-gray-500 leading-relaxed">

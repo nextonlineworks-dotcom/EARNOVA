@@ -28,11 +28,12 @@ export interface Investment {
   term: number;
   dailyProfit: number;
   minDeposit: number;
+  maxDeposit: number;
   color: string;
 }
 
 export const JOBS: Job[] = [
-  { id: '0', level: JobLevel.INTERN, deposit: 0, dailyTasks: 5, eachOrder: 22, color: 'text-amber-900', bgColor: 'bg-amber-50' },
+  { id: '0', level: JobLevel.INTERN, deposit: 0, dailyTasks: 5, eachOrder: 6.4, color: 'text-amber-900', bgColor: 'bg-amber-50' },
   { id: '1', level: JobLevel.JOB1, deposit: 800, dailyTasks: 5, eachOrder: 6.4, color: 'text-orange-900', bgColor: 'bg-orange-50' },
   { id: '2', level: JobLevel.JOB2, deposit: 2500, dailyTasks: 10, eachOrder: 10, color: 'text-blue-900', bgColor: 'bg-blue-50' },
   { id: '3', level: JobLevel.JOB3, deposit: 6500, dailyTasks: 20, eachOrder: 13, color: 'text-emerald-900', bgColor: 'bg-emerald-50' },
@@ -44,6 +45,14 @@ export const JOBS: Job[] = [
   { id: '9', level: JobLevel.JOB9, deposit: 500000, dailyTasks: 400, eachOrder: 50, color: 'text-pink-900', bgColor: 'bg-pink-50' },
   { id: '10', level: JobLevel.JOB10, deposit: 1000000, dailyTasks: 500, eachOrder: 80, color: 'text-amber-900', bgColor: 'bg-amber-100' },
 ];
+
+export const LEVEL_UPGRADE_BONUS_PERCENT = 0.15;
+
+export function getLevelUpgradeBonus(deposit: number): number {
+  const safeDeposit = Number(deposit) || 0;
+  if (safeDeposit <= 0) return 0;
+  return Math.round(safeDeposit * LEVEL_UPGRADE_BONUS_PERCENT);
+}
 
 export interface PositionRule {
   position: string;
@@ -96,14 +105,12 @@ export const TASK_RULES: CommissionRule[] = [
 ];
 
 export const INVESTMENTS: Investment[] = [
-  { id: '1', name: 'Wealth Fund 1', term: 7, dailyProfit: 1.5, minDeposit: 1000, color: 'bg-slate-900' },
-  { id: '2', name: 'Wealth Fund 2', term: 14, dailyProfit: 3.0, minDeposit: 1000, color: 'bg-blue-600' },
-  { id: '3', name: 'Wealth Fund 3', term: 28, dailyProfit: 4.5, minDeposit: 1000, color: 'bg-slate-800' },
-  { id: '4', name: 'Wealth Fund 4', term: 56, dailyProfit: 6.0, minDeposit: 1000, color: 'bg-blue-500' },
-  { id: '5', name: 'Wealth Fund 5', term: 112, dailyProfit: 7.5, minDeposit: 1000, color: 'bg-indigo-900' },
-  { id: '6', name: 'Wealth Fund 6', term: 224, dailyProfit: 9.0, minDeposit: 1000, color: 'bg-blue-700' },
-  { id: '7', name: 'Wealth Fund 7', term: 448, dailyProfit: 10.5, minDeposit: 1000, color: 'bg-slate-700' },
-  { id: '8', name: 'Wealth Fund 8', term: 896, dailyProfit: 12.0, minDeposit: 1000, color: 'bg-indigo-600' },
-  { id: '9', name: 'Wealth Fund 9', term: 1792, dailyProfit: 13.5, minDeposit: 1000, color: 'bg-slate-900' },
-  { id: '10', name: 'Wealth Fund 10', term: 3584, dailyProfit: 15.0, minDeposit: 1000, color: 'bg-blue-600' },
+  { id: '1', name: 'Wealth Fund 1', term: 7, dailyProfit: 1.4, minDeposit: 200, maxDeposit: 10000, color: 'bg-slate-900' },
+  { id: '2', name: 'Wealth Fund 2', term: 15, dailyProfit: 1.85, minDeposit: 200, maxDeposit: 50000, color: 'bg-blue-600' },
+  { id: '3', name: 'Wealth Fund 3', term: 30, dailyProfit: 2.5, minDeposit: 500, maxDeposit: 100000, color: 'bg-slate-800' },
+  { id: '4', name: 'Wealth Fund 4', term: 60, dailyProfit: 3.2, minDeposit: 1000, maxDeposit: 200000, color: 'bg-blue-500' },
+  { id: '5', name: 'Wealth Fund 5', term: 120, dailyProfit: 4.0, minDeposit: 2000, maxDeposit: 350000, color: 'bg-indigo-900' },
+  { id: '6', name: 'Wealth Fund 6', term: 180, dailyProfit: 4.8, minDeposit: 5000, maxDeposit: 500000, color: 'bg-blue-700' },
+  { id: '7', name: 'Wealth Fund 7', term: 260, dailyProfit: 5.5, minDeposit: 10000, maxDeposit: 750000, color: 'bg-slate-700' },
+  { id: '8', name: 'Wealth Fund 8', term: 365, dailyProfit: 6.5, minDeposit: 20000, maxDeposit: 1000000, color: 'bg-indigo-600' },
 ];

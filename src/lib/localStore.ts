@@ -3,6 +3,7 @@
 // (including cross-tab storage sync), Timestamps, and FieldValue sentinels.
 
 import { apiUrl } from './apiConfig';
+import { reportDbBackendStatus } from '../utils/dbStatus';
 
 const STORAGE_KEY = 'earnova_local_db_v1';
 const LEGACY_PROFILES_KEY = 'earnova_local_profiles';
@@ -508,7 +509,11 @@ async function flushPendingWritesToServer(): Promise<boolean> {
           );
           if (!res.ok) break;
           const json = await res.json();
-          if (json?.backend === 'file' || json?.fallback) break;
+          if (json?.backend === 'file' || json?.fallback) {
+            reportDbBackendStatus('local');
+            break;
+          }
+          reportDbBackendStatus('online');
           clearPendingWrite(item.col, item.id, item.ts);
           flushedAny = true;
         } else {
@@ -530,11 +535,16 @@ async function flushPendingWritesToServer(): Promise<boolean> {
           );
           if (!res.ok) break;
           const json = await res.json();
-          if (json?.backend === 'file' || json?.fallback) break;
+          if (json?.backend === 'file' || json?.fallback) {
+            reportDbBackendStatus('local');
+            break;
+          }
+          reportDbBackendStatus('online');
           clearPendingWrite(item.col, item.id, item.ts);
           flushedAny = true;
         }
       } catch {
+        reportDbBackendStatus('local');
         break;
       }
     }
@@ -556,6 +566,7 @@ async function syncFromServer(): Promise<void> {
       if (!json?.ok || !json?.docs || typeof json.docs !== 'object') return;
 
       const isOnlinePostgres = json.backend === 'postgres' && !json.fallback;
+      reportDbBackendStatus(isOnlinePostgres ? 'online' : 'local');
       if (isOnlinePostgres) {
         const flushed = await flushPendingWritesToServer();
         if (flushed) {
@@ -584,6 +595,7 @@ async function syncFromServer(): Promise<void> {
       }
       applyServerSnapshot(serverDocs);
     } catch {
+      reportDbBackendStatus('local');
       // Keep local mirror active when server/Neon is unreachable or at limit
     } finally {
       hasCompletedInitialSync = true;
@@ -1092,7 +1104,10 @@ function pushRemoteSet(
     if (!res.ok) return;
     const json = await res.json();
     if (json?.ok && json?.backend === 'postgres' && !json?.fallback) {
+      reportDbBackendStatus('online');
       clearPendingWrite(collectionPath, id, writeTs);
+    } else if (json?.backend === 'file' || json?.fallback) {
+      reportDbBackendStatus('local');
     }
     if (json?.ok && json?.data && typeof json.data === 'object' && docWriteSeq.get(key) === seq) {
       const latest = loadStore();
@@ -1171,7 +1186,10 @@ export async function deleteDoc(ref: DocumentReference): Promise<void> {
     if (!res.ok) return;
     const json = await res.json();
     if (json?.ok && json?.backend === 'postgres' && !json?.fallback) {
+      reportDbBackendStatus('online');
       clearPendingWrite(ref.collectionPath, ref.id, writeTs);
+    } else if (json?.backend === 'file' || json?.fallback) {
+      reportDbBackendStatus('local');
     }
   });
 }

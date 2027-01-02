@@ -33,6 +33,7 @@ import {
   GIFT_PREFIX,
   INVITER_PREFIX,
   JOB_INVITE_GIFT_PERCENT,
+  REGISTER_BONUS_AMOUNT,
   REWARD_UNIT,
   SupportedInviteLang,
   captureInviteCodeFromCurrentUrl,
@@ -70,6 +71,7 @@ import {
   normalizePhoneDigits,
 } from '../utils/verificationEngine';
 import { claimGiftCodeRemote, syncAuditLog } from '../utils/offlineSync';
+import { checkDbBackendHealth, useDbBackendStatus } from '../utils/dbStatus';
 import { ApkDownloadButton } from './ApkDownloadButton';
 import { JOBS } from '../constants';
 
@@ -200,6 +202,9 @@ export function InviteGiftSection({
   const [copyToast, setCopyToast] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetFeedback, setResetFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+
+  const dbStatus = useDbBackendStatus();
+  const isLocalFallbackMode = dbStatus === 'local';
 
   // Gift Page: Invitee -> Verify Inviter Code & Generate 1-time return code
   const [inviterCodeInput, setInviterCodeInput] = useState('');
@@ -460,7 +465,7 @@ export function InviteGiftSection({
   };
 
   const handleShareWebsiteLink = async () => {
-    const text = templates.shareWebsite(myInviterCode, inviteShareUrl);
+    const text = templates.shareWebsite(myInviterCode, inviteShareUrl, maskInviterPhone(userPhone));
     const res = await shareInviteText(text, `${APP_NAME} Invite`);
     await incrementInviterCopyCount(userPhone);
     refreshLocalInviteState();
@@ -469,7 +474,7 @@ export function InviteGiftSection({
   };
 
   const handleShareApk = async () => {
-    const text = templates.shareApk(myInviterCode);
+    const text = templates.shareApk(myInviterCode, maskInviterPhone(userPhone));
     const res = await shareInviteApkFile(text);
     await incrementInviterCopyCount(userPhone);
     refreshLocalInviteState();
@@ -477,15 +482,68 @@ export function InviteGiftSection({
     showToast(res === 'native' ? `Sharing ${APK_FILE_NAME}...` : 'APK invite message ready!');
   };
 
-  const handleVerifyInviter = () => {
+  const handleVerifyInviter = async () => {
     setInviterVerifyError(null);
     setGenError(null);
     if (!isRegularOrVip) {
       setVerifiedInviter(null);
-      setInviterVerifyError('You must become a Regular / VIP user (Job 1 or higher) to verify an inviter code.');
+      setInviterVerifyError('You must become a Regular / VIP user (Job 1 or higher) to continue.');
       return;
     }
-    const result = verifyInviterCode(inviterCodeInput, userPhone);
+
+    const liveStatus = dbStatus === 'checking' ? await checkDbBackendHealth() : dbStatus;
+    const raw = inviterCodeInput.trim();
+    if (!raw) {
+      setVerifiedInviter(null);
+      setInviterVerifyError(
+        liveStatus === 'online'
+          ? 'Enter your inviter phone number or invite code.'
+          : `Paste a valid ${INVITER_PREFIX}... inviter code.`
+      );
+      return;
+    }
+
+    // Online Neon database mode: no strict local inviter code verification required — lookup directly
+    if (liveStatus === 'online') {
+      const codeAttempt = verifyInviterCode(raw, userPhone);
+      if (codeAttempt.ok === true) {
+        setVerifiedInviter({
+          name: codeAttempt.data.name,
+          phone: codeAttempt.data.phone,
+          maskedPhone: codeAttempt.data.maskedPhone,
+          rank: codeAttempt.data.rank,
+        });
+        return;
+      }
+
+      const rawDigits = normalizePhoneDigits(raw);
+      const myDigits = normalizePhoneDigits(userPhone);
+      if (rawDigits.length >= 9 && rawDigits === myDigits) {
+        setVerifiedInviter(null);
+        setInviterVerifyError('You cannot use your own phone number as your inviter.');
+        return;
+      }
+      if (rawDigits.length < 9) {
+        setVerifiedInviter(null);
+        setInviterVerifyError('Please enter a valid inviter phone number or invite code.');
+        return;
+      }
+
+      const matchedInviter = allUsers.find(
+        (u) => normalizePhoneDigits(u.phoneNumber || u.phone || u.id || '') === rawDigits
+      );
+      const inviterPhone = normalizeInvitePhone(matchedInviter?.phoneNumber || matchedInviter?.phone || raw);
+      setVerifiedInviter({
+        name: String(matchedInviter?.fullName || 'Member'),
+        phone: inviterPhone,
+        maskedPhone: maskInviterPhone(inviterPhone),
+        rank: String(matchedInviter?.currentLevel || 'MEMBER'),
+      });
+      return;
+    }
+
+    // Local / fallback mode: strict local cryptographic inviter code verification is required
+    const result = verifyInviterCode(raw, userPhone);
     if (result.ok === false) {
       setVerifiedInviter(null);
       setInviterVerifyError(result.reason);
@@ -884,7 +942,7 @@ export function InviteGiftSection({
                       <h3 className="text-sm font-bold">12% Invitation Bonus</h3>
                     </div>
                     <p className="text-[11.5px] text-blue-100 leading-relaxed">
-                      Every friend gets a <span className="font-bold text-white">+200 {REWARD_UNIT}</span> welcome bonus when they register. When your invited friend joins a Job level (JOB1–JOB10), they generate a one-time code (<span className="font-bold text-white">never deducted from their balance</span>) and send it to you. Redeem it in the Gift Box to receive your <span className="font-bold text-white">12% bonus</span>!
+                      Every friend gets a <span className="font-bold text-white">+{REGISTER_BONUS_AMOUNT} {REWARD_UNIT}</span> welcome bonus when they register. When your invited friend joins a Job level (JOB1–JOB10), they generate a one-time code (<span className="font-bold text-white">never deducted from their balance</span>) and send it to you. Redeem it in the Gift Box to receive your <span className="font-bold text-white">12% bonus</span>!
                     </p>
                   </div>
 
@@ -1108,7 +1166,11 @@ export function InviteGiftSection({
                         ) : (
                           <>
                             <p className="text-[11.5px] text-slate-600 leading-relaxed">
-                              Paste your inviter&apos;s <span className="font-mono font-bold text-slate-800">{INVITER_PREFIX}...</span> code to generate a one-time <span className="font-bold text-emerald-700">12% bonus code</span> to send to them. <span className="font-semibold text-slate-800">This will NOT decrease from your balance.</span>
+                              {isLocalFallbackMode ? (
+                                <>Paste your inviter&apos;s <span className="font-mono font-bold text-slate-800">{INVITER_PREFIX}...</span> code to verify locally and generate a one-time <span className="font-bold text-emerald-700">12% bonus code</span>. <span className="font-semibold text-slate-800">This will NOT decrease from your balance.</span></>
+                              ) : (
+                                <>Enter your inviter&apos;s phone number or <span className="font-mono font-bold text-slate-800">{INVITER_PREFIX}...</span> code to generate a one-time <span className="font-bold text-emerald-700">12% bonus code</span>. <span className="font-semibold text-slate-800">This will NOT decrease from your balance.</span></>
+                              )}
                             </p>
 
                             {!isRegularOrVip && (
@@ -1116,7 +1178,7 @@ export function InviteGiftSection({
                                 <Lock size={15} className="shrink-0 mt-0.5 text-amber-700" />
                                 <div className="space-y-1.5">
                                   <p>
-                                    <strong>Regular / VIP Required:</strong> Upgrade to <strong>Job 1 or higher</strong> to verify an inviter code and send the 1-time gift code.
+                                    <strong>Regular / VIP Required:</strong> Upgrade to <strong>Job 1 or higher</strong> to set your inviter and send the 1-time gift code.
                                   </p>
                                   {onClose && (
                                     <button
@@ -1140,7 +1202,11 @@ export function InviteGiftSection({
                                 setInviterVerifyError(null);
                                 setVerifiedInviter(null);
                               }}
-                              placeholder={`Paste ${INVITER_PREFIX}... code or invite message`}
+                              placeholder={
+                                isLocalFallbackMode
+                                  ? `Paste ${INVITER_PREFIX}... code or invite message`
+                                  : `Enter inviter phone or ${INVITER_PREFIX}... code`
+                              }
                               className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none focus:bg-white resize-none disabled:opacity-50 disabled:cursor-not-allowed"
                             />
 
@@ -1157,7 +1223,11 @@ export function InviteGiftSection({
                               onClick={handleVerifyInviter}
                               className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                             >
-                              {isRegularOrVip ? 'Verify Inviter Code' : 'Regular / VIP (Job 1+) Required'}
+                              {!isRegularOrVip
+                                ? 'Regular / VIP (Job 1+) Required'
+                                : isLocalFallbackMode
+                                ? 'Verify Inviter Code'
+                                : 'Continue with Inviter'}
                             </button>
                           </>
                         )}

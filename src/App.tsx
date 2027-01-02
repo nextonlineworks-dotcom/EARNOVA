@@ -46,7 +46,7 @@ import {
   Disc,
   Send
 } from 'lucide-react';
-import { JOBS, INVESTMENTS, JobLevel, UP_LEVEL_RULES, TASK_RULES, POSITION_RULES } from './constants';
+import { JOBS, INVESTMENTS, JobLevel, UP_LEVEL_RULES, TASK_RULES, POSITION_RULES, LEVEL_UPGRADE_BONUS_PERCENT, getLevelUpgradeBonus } from './constants';
 import { cn } from './lib/utils';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { WithdrawModal, WithdrawResult } from './components/WithdrawModal';
@@ -1277,9 +1277,15 @@ export default function App() {
       return false;
     }
 
-    if (currentJobLevel === JobLevel.INTERN || currentJobLevel.toUpperCase() === 'INTERN') {
+    const profileLevel = userProfile?.currentLevel;
+    if (!isRegularUserLevel(currentJobLevel) || (profileLevel && !isRegularUserLevel(profileLevel))) {
       WebApp.HapticFeedback.notificationOccurred('error');
-      alert("you are not allowed to withdrew Please contact the customer service");
+      showNotification(
+        currentLang === 'AM'
+          ? 'ገንዘብ ማውጣት የሚፈቀደው ለመደበኛ ተጠቃሚዎች (Job 1 ወይም ከዚያ በላይ) ብቻ ነው።'
+          : 'Only regular users (Job 1 or higher) are allowed to withdraw. Please upgrade your level or contact customer service.',
+        'error'
+      );
       return false;
     }
 
@@ -1442,7 +1448,7 @@ export default function App() {
         return;
       }
 
-      // Add to local state (200 ETB welcome bonus)
+      // Add to local state (100 ETB welcome bonus)
       setBalance(prev => ({ ...prev, personal: prev.personal + REGISTER_BONUS_AMOUNT }));
 
       // Add to Firestore
@@ -1515,23 +1521,8 @@ export default function App() {
     if (!showSigningModal) return;
     const { level, deposit } = showSigningModal;
 
-    const getLevelSignupBonus = (lvl: JobLevel): number => {
-      switch (lvl) {
-        case JobLevel.JOB1: return 150;
-        case JobLevel.JOB2: return 200;
-        case JobLevel.JOB3: return 350;
-        case JobLevel.JOB4: return 500;
-        case JobLevel.JOB5: return 650;
-        case JobLevel.JOB6: return 800;
-        case JobLevel.JOB7: return 950;
-        case JobLevel.JOB8: return 1100;
-        case JobLevel.JOB9: return 1250;
-        case JobLevel.JOB10: return 1400;
-        default: return 0;
-      }
-    };
-
-    const levelBonus = getLevelSignupBonus(level);
+    const upgradeBonusPct = Math.round(LEVEL_UPGRADE_BONUS_PERCENT * 100);
+    const levelBonus = getLevelUpgradeBonus(deposit);
 
     try {
       // Find the previous level's deposit to refund
@@ -1579,7 +1570,7 @@ export default function App() {
             userId: activeUserId,
             amount: levelBonus,
             type: 'level_upgrade',
-            label: `${level} Signing Bonus`,
+            label: `${level} Upgrade Bonus (${upgradeBonusPct}%)`,
             timestamp: serverTimestamp()
           });
         }
@@ -1683,7 +1674,7 @@ export default function App() {
           : '';
       if (levelBonus > 0) {
         showNotification(
-          `Activated ${level}! +ETB ${levelBonus} signing bonus added.${extraUnlockMsg}${extraGiftMsg}`,
+          `Activated ${level}! +ETB ${levelBonus.toLocaleString()} (${upgradeBonusPct}% upgrade bonus) added.${extraUnlockMsg}${extraGiftMsg}`,
           'success'
         );
       } else {
@@ -1709,8 +1700,14 @@ export default function App() {
 
     try {
       const selectedFund = INVESTMENTS.find(inv => inv.name === name);
+      if (selectedFund) {
+        if (mAmount < selectedFund.minDeposit || mAmount > selectedFund.maxDeposit) {
+          showNotification(`Deposit for ${name} must be between ETB ${selectedFund.minDeposit.toLocaleString()} and ETB ${selectedFund.maxDeposit.toLocaleString()}.`, 'error');
+          return;
+        }
+      }
       const term = selectedFund?.term || 7;
-      const dailyProfit = selectedFund?.dailyProfit || 1.5;
+      const dailyProfit = selectedFund?.dailyProfit || 1.4;
 
       const newInvest = {
         id: Math.random().toString(36).substring(7).toUpperCase(),
@@ -1760,10 +1757,10 @@ export default function App() {
     const isInternUser = currentJobLevel === JobLevel.INTERN || String(currentJobLevel).toUpperCase() === 'INTERN';
     if (isInternUser && userProfile?.createdAt) {
       const createdTime = new Date(userProfile.createdAt).getTime();
-      const oneDayMs = 24 * 60 * 60 * 1000;
-      if (Date.now() > createdTime + oneDayMs) {
+      const twoDaysMs = 2 * 24 * 60 * 60 * 1000;
+      if (Date.now() > createdTime + twoDaysMs) {
         WebApp.HapticFeedback.notificationOccurred('error');
-        alert("Your 1-day free intern trial period has expired. Please upgrade your level to continue working and earning.");
+        alert("Your 2-day free intern trial period has expired. Please upgrade your level to continue working and earning.");
         return false;
       }
     }
@@ -3013,6 +3010,7 @@ function ActiveInvestmentCountdown({ startDate, term }: { startDate: string; ter
 
 function FundPage({ balance, investments = [], onInvest, handleAction, t }: { balance: { personal: number, income: number, workDeposit: number, recommended?: number, teamTasks?: number }, investments: any[], onInvest: (n: string, m: number, w: 'PERSONAL' | 'INCOME') => void, handleAction: (a: string) => void, t: any }) {
   const [activeSection, setActiveSection] = useState<'FUND' | 'ACTIVE' | 'RECORDS'>('FUND');
+  const [activeSubTab, setActiveSubTab] = useState<'LIVE' | 'CLOSED'>('LIVE');
   const [showConfirmModal, setShowConfirmModal] = useState<any | null>(null);
   const [investAmount, setInvestAmount] = useState<string>('');
   const [selectedWallet, setSelectedWallet] = useState<'PERSONAL' | 'INCOME'>('PERSONAL');
@@ -3021,6 +3019,7 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
   const currentWalletBalance = selectedWallet === 'PERSONAL' ? balance.personal : (balance.income || 0);
   const isSufficient = showConfirmModal ? currentWalletBalance >= selectedAmt : false;
   const isMinMet = showConfirmModal ? selectedAmt >= showConfirmModal.minDeposit : false;
+  const isMaxMet = showConfirmModal ? selectedAmt <= showConfirmModal.maxDeposit : false;
   const dailyIncome = showConfirmModal ? selectedAmt * (showConfirmModal.dailyProfit / 100) : 0;
   const cycleIncome = showConfirmModal ? dailyIncome * showConfirmModal.term : 0;
   const totalPayout = selectedAmt + cycleIncome;
@@ -3046,20 +3045,88 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
     const amount = parseFloat(investAmount);
     if (isNaN(amount) || amount < showConfirmModal.minDeposit) {
       WebApp.HapticFeedback.notificationOccurred('error');
-      alert(`Minimum deposit is ETB ${showConfirmModal.minDeposit}`);
+      return;
+    }
+    if (amount > showConfirmModal.maxDeposit) {
+      WebApp.HapticFeedback.notificationOccurred('error');
       return;
     }
     const currentBalanceVal = selectedWallet === 'PERSONAL' ? balance.personal : (balance.income || 0);
     if (currentBalanceVal < amount) {
       WebApp.HapticFeedback.notificationOccurred('error');
-      alert(`Insufficient balance in ${selectedWallet === 'PERSONAL' ? 'Personal' : 'Income'} Wallet.`);
       return;
     }
 
     onInvest(showConfirmModal.name, amount, selectedWallet);
     setShowConfirmModal(null);
     setActiveSection('ACTIVE');
+    setActiveSubTab('LIVE');
   };
+
+  const renderClosedFundList = () => (
+    allClosedRecords.length === 0 ? (
+      <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
+        <p className="text-sm font-semibold text-slate-500">{t('fund_no_records')}</p>
+        <button
+          type="button"
+          onClick={() => handleAction(t('financial_record'))}
+          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap hover:bg-slate-800 active:scale-95 transition-all"
+        >
+          {t('financial_record')}
+        </button>
+      </div>
+    ) : (
+      <div className="space-y-3">
+        {allClosedRecords.map((rec) => {
+          const dailyReward = rec.amount * (rec.dailyProfit / 100);
+          const totalProfit = dailyReward * rec.term;
+          const maturityPayout = rec.amount + totalProfit;
+
+          return (
+            <div key={rec.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
+              <div className="absolute right-4 top-1/2 -translate-y-1/2 border-2 border-double border-red-500/80 text-red-600/85 font-bold text-xs px-3 py-1 rounded -rotate-[12deg] bg-white/95 select-none pointer-events-none z-10">
+                Closed
+              </div>
+
+              <div className="space-y-2 opacity-75">
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
+                  <span>ID {rec.id}</span>
+                  <span>{rec.closedDate}</span>
+                </div>
+                <h4 className="text-base font-bold text-slate-900">{rec.name}</h4>
+
+                <div className="grid grid-cols-2 gap-y-2.5 gap-x-3 border-t border-slate-100 pt-2.5 text-xs">
+                  <div>
+                    <span className="text-[11px] font-medium text-slate-500 block">Invested Capital</span>
+                    <span className="text-slate-800 font-bold tabular-nums">ETB {rec.amount.toLocaleString()}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-medium text-slate-500 block">Maturity Return</span>
+                    <span className="text-emerald-700 font-bold tabular-nums">ETB {maturityPayout.toLocaleString()}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-medium text-slate-500 block">Daily Interest</span>
+                    <span className="text-slate-800 font-bold tabular-nums">+{rec.dailyProfit}%</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-medium text-slate-500 block">{t('investment_term')}</span>
+                    <span className="text-slate-800 font-bold tabular-nums">{rec.term} {t('investment_term')}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => handleAction(t('financial_record'))}
+          className="w-full min-h-[44px] py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors"
+        >
+          {t('financial_record')}
+        </button>
+      </div>
+    )
+  );
 
   return (
     <div className="px-4 space-y-4 pt-4 pb-8 select-none">
@@ -3154,7 +3221,7 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
                         {t('nav_fund')} {inv.id}
                       </h3>
                       <p className="text-xs text-blue-100/90 font-medium mt-0.5 tabular-nums">
-                        {inv.term} {t('investment_term')} · {t('investment_min')} ETB {inv.minDeposit.toLocaleString()}
+                        {inv.term} {t('investment_term')} · ETB {inv.minDeposit.toLocaleString()} – {inv.maxDeposit.toLocaleString()}
                       </p>
                     </div>
                     <button
@@ -3179,124 +3246,113 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
         )}
 
         {activeSection === 'ACTIVE' && (
-          activeInvestments.length === 0 ? (
-            <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-slate-500">{t('fund_no_investments')}</p>
+          <div className="space-y-3">
+            {/* Horizontal Sub-Tabs: Live Fund | Closed Fund */}
+            <div
+              role="tablist"
+              aria-label={t('fund_tab_active')}
+              className="flex items-center border-b border-slate-200"
+            >
               <button
                 type="button"
-                onClick={() => handleSelectSection('FUND')}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold whitespace-nowrap hover:bg-blue-700 active:scale-95 transition-all"
+                role="tab"
+                aria-selected={activeSubTab === 'LIVE'}
+                onClick={() => {
+                  WebApp.HapticFeedback.impactOccurred('light');
+                  setActiveSubTab('LIVE');
+                }}
+                className={cn(
+                  "flex-1 min-h-[44px] px-3 py-2 text-xs font-bold whitespace-nowrap border-b-2 -mb-px transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                  activeSubTab === 'LIVE'
+                    ? "border-blue-600 text-blue-700"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                )}
               >
-                {t('btn_invest')}
+                <span>{t('fund_live_fund')}</span>
+                {activeInvestments.length > 0 && (
+                  <span className="ml-1 tabular-nums opacity-75">({activeInvestments.length})</span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSubTab === 'CLOSED'}
+                onClick={() => {
+                  WebApp.HapticFeedback.impactOccurred('light');
+                  setActiveSubTab('CLOSED');
+                }}
+                className={cn(
+                  "flex-1 min-h-[44px] px-3 py-2 text-xs font-bold whitespace-nowrap border-b-2 -mb-px transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                  activeSubTab === 'CLOSED'
+                    ? "border-blue-600 text-blue-700"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                )}
+              >
+                <span>{t('fund_closed_fund')}</span>
+                {allClosedRecords.length > 0 && (
+                  <span className="ml-1 tabular-nums opacity-75">({allClosedRecords.length})</span>
+                )}
               </button>
             </div>
-          ) : (
-            <div className="space-y-3">
-              {activeInvestments.map((inv) => {
-                const expectedIncome = inv.amount * (inv.dailyProfit / 100) * inv.term;
-                return (
-                  <div key={inv.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-                    <div className="flex justify-between items-start gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs text-slate-500 font-medium tabular-nums">
-                          ID {inv.id} · Active
-                        </p>
-                        <h4 className="text-base font-bold text-slate-900 tracking-tight mt-0.5 truncate">{inv.name}</h4>
-                      </div>
-                      <span className="text-xs font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
-                        +{inv.dailyProfit}% / day
-                      </span>
-                    </div>
 
-                    <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
-                      <div>
-                        <p className="text-[11px] font-medium text-slate-500">Invested</p>
-                        <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">ETB {Number(inv.amount).toLocaleString()}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-medium text-slate-500">Term</p>
-                        <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">{inv.term} Days</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-medium text-slate-500">Est. Return</p>
-                        <p className="text-sm font-bold text-emerald-700 tabular-nums mt-0.5">+ETB {expectedIncome.toLocaleString()}</p>
-                      </div>
-                    </div>
+            {activeSubTab === 'LIVE' ? (
+              activeInvestments.length === 0 ? (
+                <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
+                  <p className="text-sm font-semibold text-slate-500">{t('fund_no_investments')}</p>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSection('FUND')}
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold whitespace-nowrap hover:bg-blue-700 active:scale-95 transition-all"
+                  >
+                    {t('btn_invest')}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {activeInvestments.map((inv) => {
+                    const expectedIncome = inv.amount * (inv.dailyProfit / 100) * inv.term;
+                    return (
+                      <div key={inv.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+                        <div className="flex justify-between items-start gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs text-slate-500 font-medium tabular-nums">
+                              ID {inv.id} · Active
+                            </p>
+                            <h4 className="text-base font-bold text-slate-900 tracking-tight mt-0.5 truncate">{inv.name}</h4>
+                          </div>
+                          <span className="text-xs font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                            +{inv.dailyProfit}% / day
+                          </span>
+                        </div>
 
-                    <ActiveInvestmentCountdown startDate={inv.startDate} term={inv.term} />
-                  </div>
-                );
-              })}
-            </div>
-          )
-        )}
+                        <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+                          <div>
+                            <p className="text-[11px] font-medium text-slate-500">Invested</p>
+                            <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">ETB {Number(inv.amount).toLocaleString()}</p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] font-medium text-slate-500">{t('investment_term')}</p>
+                            <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">{inv.term} {t('investment_term')}</p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] font-medium text-slate-500">Est. Return</p>
+                            <p className="text-sm font-bold text-emerald-700 tabular-nums mt-0.5">+ETB {expectedIncome.toLocaleString()}</p>
+                          </div>
+                        </div>
 
-        {activeSection === 'RECORDS' && (
-          <div className="space-y-3">
-            {allClosedRecords.length === 0 ? (
-              <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
-                <p className="text-sm font-semibold text-slate-500">{t('fund_no_records')}</p>
-                <button
-                  type="button"
-                  onClick={() => handleAction(t('financial_record'))}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap hover:bg-slate-800 active:scale-95 transition-all"
-                >
-                  {t('financial_record')}
-                </button>
-              </div>
+                        <ActiveInvestmentCountdown startDate={inv.startDate} term={inv.term} />
+                      </div>
+                    );
+                  })}
+                </div>
+              )
             ) : (
-              <>
-                {allClosedRecords.map((rec) => {
-                  const dailyReward = rec.amount * (rec.dailyProfit / 100);
-                  const totalProfit = dailyReward * rec.term;
-                  const maturityPayout = rec.amount + totalProfit;
-
-                  return (
-                    <div key={rec.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                      <div className="absolute right-4 top-1/2 -translate-y-1/2 border-2 border-double border-red-500/80 text-red-600/85 font-bold text-xs px-3 py-1 rounded -rotate-[12deg] bg-white/95 select-none pointer-events-none z-10">
-                        Closed
-                      </div>
-
-                      <div className="space-y-2 opacity-75">
-                        <div className="flex items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
-                          <span>ID {rec.id}</span>
-                          <span>{rec.closedDate}</span>
-                        </div>
-                        <h4 className="text-base font-bold text-slate-900">{rec.name}</h4>
-
-                        <div className="grid grid-cols-2 gap-y-2.5 gap-x-3 border-t border-slate-100 pt-2.5 text-xs">
-                          <div>
-                            <span className="text-[11px] font-medium text-slate-500 block">Invested Capital</span>
-                            <span className="text-slate-800 font-bold tabular-nums">ETB {rec.amount.toLocaleString()}</span>
-                          </div>
-                          <div>
-                            <span className="text-[11px] font-medium text-slate-500 block">Maturity Return</span>
-                            <span className="text-emerald-700 font-bold tabular-nums">ETB {maturityPayout.toLocaleString()}</span>
-                          </div>
-                          <div>
-                            <span className="text-[11px] font-medium text-slate-500 block">Daily Interest</span>
-                            <span className="text-slate-800 font-bold tabular-nums">+{rec.dailyProfit}%</span>
-                          </div>
-                          <div>
-                            <span className="text-[11px] font-medium text-slate-500 block">Term Cycle</span>
-                            <span className="text-slate-800 font-bold tabular-nums">{rec.term} Days</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => handleAction(t('financial_record'))}
-                  className="w-full min-h-[44px] py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors"
-                >
-                  {t('financial_record')}
-                </button>
-              </>
+              renderClosedFundList()
             )}
           </div>
         )}
+
+        {activeSection === 'RECORDS' && renderClosedFundList()}
       </div>
       <div className="pb-8" />
 
@@ -3379,15 +3435,19 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
                       type="number"
                       value={investAmount}
                       onChange={(e) => setInvestAmount(e.target.value)}
-                      placeholder={`Min: ${showConfirmModal.minDeposit}`}
+                      placeholder={`${showConfirmModal.minDeposit} - ${showConfirmModal.maxDeposit}`}
                       className="w-full bg-white border-2 border-slate-100 rounded-2xl p-4 text-base font-black text-slate-900 focus:border-blue-600 focus:outline-none transition-colors"
                       min={showConfirmModal.minDeposit}
+                      max={showConfirmModal.maxDeposit}
                       required
                     />
                     <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400">ETB</span>
                   </div>
-                  <p className="text-[9px] font-bold text-gray-400 block uppercase ml-1">
-                    Minimum required: ETB {showConfirmModal.minDeposit.toLocaleString()}
+                  <p className={cn(
+                    "text-[9px] font-bold block uppercase ml-1",
+                    (!isMinMet || !isMaxMet) && investAmount !== '' ? "text-rose-600" : "text-gray-400"
+                  )}>
+                    Min: ETB {showConfirmModal.minDeposit.toLocaleString()} · Max: ETB {showConfirmModal.maxDeposit.toLocaleString()}
                   </p>
                 </div>
 
@@ -3397,8 +3457,8 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
                     <span className="text-slate-800 font-extrabold">+{showConfirmModal.dailyProfit}% ({t('real_time')})</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="uppercase text-[8px] font-black text-gray-400 tracking-wider">Term Cycle</span>
-                    <span className="text-slate-800 font-extrabold">{showConfirmModal.term} Days</span>
+                    <span className="uppercase text-[8px] font-black text-gray-400 tracking-wider">{t('investment_term')}</span>
+                    <span className="text-slate-800 font-extrabold">{showConfirmModal.term} {t('investment_term')}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="uppercase text-[8px] font-black text-gray-400 tracking-wider">Est. Daily Income</span>
@@ -3426,10 +3486,10 @@ function FundPage({ balance, investments = [], onInvest, handleAction, t }: { ba
                 <button 
                   type="button"
                   onClick={handleConfirmInvestment}
-                  disabled={!isSufficient || !isMinMet}
+                  disabled={!isSufficient || !isMinMet || !isMaxMet}
                   className="flex-[2] bg-blue-600 hover:bg-blue-700 text-white py-3.5 rounded-2xl font-black text-xs uppercase shadow-lg shadow-blue-100 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {!isSufficient ? "Insufficient Balance" : !isMinMet ? "Check Minimum Amount" : "Join & Invest"}
+                  {!isSufficient ? "Insufficient Balance" : !isMinMet ? "Check Minimum Amount" : !isMaxMet ? "Check Maximum Amount" : "Join & Invest"}
                 </button>
               </div>
             </motion.div>
@@ -3887,7 +3947,7 @@ const globalCompletedLastFetchedAt: Record<string, number> = {};
 
 function TaskPage({ currentLevel, onTaskAction, tasksClaimedToday, currentUser, t, currentLang = 'EN', onShowHistory, createdAt }: { currentLevel: JobLevel, onTaskAction: (t: string, c: number, taskId?: string) => Promise<boolean>, tasksClaimedToday: number, currentUser: any, t: any, currentLang?: string, onShowHistory: () => void, createdAt?: string }) {
   const isInternUser = currentLevel === JobLevel.INTERN || String(currentLevel).toUpperCase() === 'INTERN';
-  const isTrialExpired = isInternUser && createdAt && (Date.now() > new Date(createdAt).getTime() + 24 * 60 * 60 * 1000);
+  const isTrialExpired = isInternUser && createdAt && (Date.now() > new Date(createdAt).getTime() + 2 * 24 * 60 * 60 * 1000);
 
   const job = JOBS.find(j => j.level === currentLevel) || JOBS[0];
   const taskCount = job.dailyTasks;
@@ -4582,7 +4642,7 @@ function TaskPage({ currentLevel, onTaskAction, tasksClaimedToday, currentUser, 
         <div className="space-y-2">
           <h2 className="text-2xl font-black italic text-gray-900 uppercase tracking-tighter">Trial Period Expired</h2>
           <p className="text-xs font-bold text-gray-500 uppercase tracking-widest max-w-[280px] mx-auto leading-relaxed">
-            Your 1-day free intern trial period has expired. Please upgrade your level to continue working and earning.
+            Your 2-day free intern trial period has expired. Please upgrade your level to continue working and earning.
           </p>
         </div>
 
@@ -5191,11 +5251,11 @@ function ProfilePage({
   }) : 'Jun 28, 2026';
 
   const isInternUser = currentJobLevel === JobLevel.INTERN || String(currentJobLevel).toUpperCase() === 'INTERN';
-  const endContractDateStr = createdAt ? new Date(new Date(createdAt).getTime() + (isInternUser ? 1 : 365) * 24 * 60 * 60 * 1000).toLocaleDateString(undefined, {
+  const endContractDateStr = createdAt ? new Date(new Date(createdAt).getTime() + (isInternUser ? 2 : 365) * 24 * 60 * 60 * 1000).toLocaleDateString(undefined, {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
-  }) : (isInternUser ? 'Jun 29, 2026' : 'Jun 28, 2027');
+  }) : (isInternUser ? 'Jun 30, 2026' : 'Jun 28, 2027');
 
   let totalCommissionsEarned = 0;
   historyItems.forEach((item) => {
