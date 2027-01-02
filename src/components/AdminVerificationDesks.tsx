@@ -29,6 +29,7 @@ import {
   updateDoc,
   deleteDoc,
   getDoc,
+  onSnapshot,
   arrayUnion,
 } from 'firebase/firestore';
 import { AdminPhonePicker } from './AdminPhonePicker';
@@ -58,6 +59,7 @@ import {
   getCodeStatus,
   getIssuedGiftCodes,
   getLocalAdminGateHash,
+  DEFAULT_SYSTEM_CONFIG,
   getLocalSystemConfig,
   getPaidWithdrawalOrders,
   getUnlockCodes,
@@ -1888,6 +1890,30 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
   const [type, setType] = useState<'bank' | 'wallet'>('bank');
   const [savedMsg, setSavedMsg] = useState('');
 
+  useEffect(() => {
+    const ref = doc(db, 'system_config', 'pricing_branding');
+    const unsub = onSnapshot(ref, (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as Partial<SystemConfigData>;
+        const merged: SystemConfigData = {
+          ...DEFAULT_SYSTEM_CONFIG,
+          ...getLocalSystemConfig(),
+          ...data,
+          receivingAccounts: Array.isArray(data.receivingAccounts)
+            ? data.receivingAccounts
+            : getLocalSystemConfig().receivingAccounts,
+          productOrderCosts: {
+            ...DEFAULT_SYSTEM_CONFIG.productOrderCosts,
+            ...(data.productOrderCosts || getLocalSystemConfig().productOrderCosts),
+          },
+        };
+        setConfig(merged);
+        saveLocalSystemConfig(merged);
+      }
+    });
+    return () => unsub();
+  }, []);
+
   const persist = async (next: SystemConfigData, auditDesc: string) => {
     const saved = saveLocalSystemConfig(next);
     setConfig(saved);
@@ -1939,7 +1965,7 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <Building2 className="w-4 h-4 text-blue-400" />
-            <h3 className="text-sm font-black text-white">Receiving Accounts & Pricing Config</h3>
+            <h3 className="text-sm font-black text-white">Rechargeable Bank Accounts &amp; Pricing Config</h3>
           </div>
           {savedMsg && <span className="text-[11px] font-bold text-emerald-300">{savedMsg}</span>}
         </div>
@@ -1992,7 +2018,7 @@ export const ReceivingAccountsAndPricingDesk: React.FC = () => {
         <div className="space-y-2 mb-5">
           {config.receivingAccounts.length === 0 ? (
             <div className="p-3 bg-slate-950/60 rounded-xl text-[11px] text-slate-500 text-center">
-              No custom receiving accounts configured. Withdrawal tax prompts always direct users to Customer Service.
+              No rechargeable bank account added. Users will see &ldquo;Received account from customer support.&rdquo; with both Customer Support links in the Recharge Center.
             </div>
           ) : (
             config.receivingAccounts.map((acc) => (

@@ -1,22 +1,34 @@
-import { useState, ChangeEvent, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import WebApp from '@twa-dev/sdk';
 import { motion } from 'motion/react';
-import { X, ArrowUpCircle, Check, Loader2, Headset } from 'lucide-react';
+import { X, ArrowUpCircle, Check, Loader2, Headset, Copy, Building2, ExternalLink } from 'lucide-react';
 import { JOBS } from '../constants';
 import { cn } from '../lib/utils';
 import { db, auth, getUserDocId } from '../lib/firebase';
-import { collection, addDoc, serverTimestamp, doc, updateDoc, setDoc, increment } from 'firebase/firestore';
-import { compressImage } from '../lib/imageCompressor';
+import { collection, addDoc, serverTimestamp, doc, updateDoc, setDoc, increment, onSnapshot } from 'firebase/firestore';
 import {
+  DEFAULT_SYSTEM_CONFIG,
+  SystemConfigData,
   appendAuditLog,
+  getLocalSystemConfig,
   getUsedCodes,
   markCodeUsed,
   markLedgerCodeUsed,
+  saveLocalSystemConfig,
   verifySignedAmountCode,
   verifySignedRejectCode,
   isRejectCodeInput,
 } from '../utils/verificationEngine';
 import { syncAuditLog, syncUsedCode } from '../utils/offlineSync';
+
+function normalizeTelegramSupportUrl(raw: string | undefined, fallback: string): string {
+  const val = String(raw || '').trim();
+  if (!val) return fallback;
+  if (/^https?:\/\//i.test(val)) return val;
+  const handle = val.replace(/^@+/, '').replace(/^t\.me\//i, '').trim();
+  if (!handle) return fallback;
+  return `https://t.me/${handle}`;
+}
 
 interface RechargeModalProps {
   onClose: () => void;
@@ -32,12 +44,71 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
   const [paymentMethod, setPaymentMethod] = useState<'CBE' | 'TELEBIRR'>('CBE');
   const [step, setStep] = useState<'AMOUNT' | 'METHOD' | 'PAY' | 'SUCCESS'>('AMOUNT');
   const [reference, setReference] = useState('');
-  const [screenshot, setScreenshot] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inlineNotice, setInlineNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [submittedRechargeId, setSubmittedRechargeId] = useState<string | null>(null);
   const [verifyCodeInput, setVerifyCodeInput] = useState('');
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const [sysConfig, setSysConfig] = useState<SystemConfigData>(() => getLocalSystemConfig());
+  const [copiedAccId, setCopiedAccId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const ref = doc(db, 'system_config', 'pricing_branding');
+    const unsub = onSnapshot(ref, (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as Partial<SystemConfigData>;
+        const merged: SystemConfigData = {
+          ...DEFAULT_SYSTEM_CONFIG,
+          ...getLocalSystemConfig(),
+          ...data,
+          receivingAccounts: Array.isArray(data.receivingAccounts)
+            ? data.receivingAccounts
+            : [],
+          productOrderCosts: {
+            ...DEFAULT_SYSTEM_CONFIG.productOrderCosts,
+            ...(data.productOrderCosts || {}),
+          },
+        };
+        setSysConfig(merged);
+        saveLocalSystemConfig(merged);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const activeReceivingAccounts = (sysConfig.receivingAccounts || []).filter(
+    (acc) => acc && acc.active !== false && String(acc.accountNumber || '').trim().length > 0
+  );
+  const support1Url = normalizeTelegramSupportUrl(
+    sysConfig.telegramSupport1Url,
+    'https://t.me/Sunshines_Library_Support1'
+  );
+  const support2Url = normalizeTelegramSupportUrl(
+    sysConfig.telegramSupport2Url,
+    'https://t.me/Sunshines_Library_Support2'
+  );
+
+  const handleCopyAccount = async (id: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch {}
+      document.body.removeChild(ta);
+    }
+    setCopiedAccId(id);
+    setTimeout(() => setCopiedAccId((prev) => (prev === id ? null : prev)), 1800);
+    try {
+      WebApp.HapticFeedback.notificationOccurred('success');
+    } catch {}
+  };
 
   const handleAmountNext = () => {
     const rechargeAmount = parseFloat(amount);
@@ -60,23 +131,6 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
     setInlineNotice(null);
     WebApp.HapticFeedback.impactOccurred('medium');
     setStep('PAY');
-  };
-
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      try {
-        const compressedBase64 = await compressImage(file, 1000, 1000, 0.75);
-        setScreenshot(compressedBase64);
-      } catch (err) {
-        console.error("Error compressing recipe screenshot, falling back:", err);
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setScreenshot(reader.result as string);
-        };
-        reader.readAsDataURL(file);
-      }
-    }
   };
 
   const handleConfirm = async () => {
@@ -106,7 +160,6 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
         userId: uid,
         transactionId: reference.trim().toUpperCase(),
         method: paymentMethod,
-        ...(screenshot ? { proofImageUrl: screenshot } : {})
       });
       setSubmittedRechargeId(createdRef.id);
       const audit = appendAuditLog({
@@ -527,75 +580,106 @@ export function RechargeModal({ onClose, onRecharge, initialAmount, t, onContact
                       Step 1: Receiving Account ({currentMethod.name})
                     </h3>
                   </div>
-                  <div className="p-3 bg-white rounded-xl border border-amber-100 flex items-start gap-2.5 text-xs text-amber-950 leading-relaxed">
-                    <Headset size={18} className="text-amber-600 shrink-0 mt-0.5" />
-                    <div className="space-y-1.5">
-                      <p className="font-bold">
-                        Received account from customer support.
-                      </p>
-                      <p className="text-[11px] text-amber-800">
-                        Please contact Customer Support to receive the official {currentMethod.name} receiving account before making your payment.
-                      </p>
-                      {onContactSupport && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onContactSupport();
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+
+                  {activeReceivingAccounts.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {activeReceivingAccounts.map((acc) => (
+                        <div
+                          key={acc.id}
+                          className="p-3.5 bg-white rounded-xl border border-amber-200/80 shadow-sm space-y-2"
                         >
-                          <Headset size={12} /> Open Customer Support
-                        </button>
-                      )}
+                          <div className="flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                              <Building2 size={15} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-black text-slate-900 truncate">{acc.bankName}</p>
+                              <p className="text-[10.5px] font-bold text-slate-500 truncate">{acc.accountName}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                            <span className="text-xs font-mono font-black text-slate-900 tracking-wide select-all break-all">
+                              {acc.accountNumber}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
+                              className={cn(
+                                'shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 transition-all',
+                                copiedAccId === acc.id
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+                              )}
+                            >
+                              {copiedAccId === acc.id ? (
+                                <>
+                                  <Check size={11} /> Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy size={11} /> Copy
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      <p className="text-[10px] font-semibold text-amber-800 px-1">
+                        Transfer the exact amount above, then submit your FT code in Step 2.
+                      </p>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="p-3 bg-white rounded-xl border border-amber-100 flex items-start gap-2.5 text-xs text-amber-950 leading-relaxed">
+                      <Headset size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                      <div className="space-y-2.5 w-full">
+                        <div className="space-y-1">
+                          <p className="font-bold">
+                            Received account from customer support.
+                          </p>
+                          <p className="text-[11px] text-amber-800">
+                            Please contact Customer Support to receive the official {currentMethod.name} receiving account before making your payment.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <a
+                            href={support1Url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+                          >
+                            <Headset size={12} /> Customer Support 1 <ExternalLink size={10} />
+                          </a>
+                          <a
+                            href={support2Url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+                          >
+                            <Headset size={12} /> Customer Support 2 <ExternalLink size={10} />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-4 bg-white rounded-2xl border-2 border-slate-100 space-y-4">
                   <div className="flex items-center gap-2 mb-2">
                     <div className="w-1.5 h-4 bg-blue-600 rounded-full" />
                     <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">
-                      Step 2: Upload & Submit
+                      Step 2: Transaction ID / FT Code
                     </h3>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">{t('recharge_step1')} (Optional)</label>
-                    <label className="cursor-pointer block">
-                      <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-                      <div className="border-2 border-dashed border-gray-200 rounded-2xl p-6 flex flex-col items-center justify-center text-center space-y-2 bg-gray-50/50 hover:bg-gray-100 transition-colors">
-                        {screenshot ? (
-                          <div className="relative w-full">
-                            <img src={screenshot} alt="Payment Proof" className="w-full h-32 object-contain rounded-lg" />
-                            <div className="absolute inset-0 bg-black/20 rounded-lg flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
-                              <span className="bg-white text-blue-600 px-3 py-1 rounded-full text-[10px] font-black uppercase">Change Photo</span>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-blue-600 shadow-sm border border-slate-100">
-                              <ArrowUpCircle size={24} />
-                            </div>
-                            <div className="space-y-1">
-                              <p className="text-[10px] font-black text-gray-900 uppercase">{t('recharge_choose_gallery')}</p>
-                              <p className="text-[8px] font-bold text-gray-400 uppercase">Max size: 5MB</p>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </label>
                   </div>
 
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
-                      FT Code (Mandatory)
+                      Transaction ID / FT Code (Mandatory)
                     </label>
                     <input 
                       type="text" 
                       value={reference}
                       onChange={(e) => setReference(e.target.value)}
-                      placeholder="Enter FT Code"
+                      placeholder="Enter Transaction ID or FT Code"
                       className="w-full bg-slate-50 border-2 border-gray-100 rounded-2xl px-4 py-3 text-xs font-black text-gray-900 focus:border-blue-600 focus:bg-white focus:outline-none transition-all placeholder:text-gray-300"
                     />
                   </div>
